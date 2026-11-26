@@ -21,7 +21,7 @@ from codex_orchestrator import (
     stage_branches,
     usage_report,
 )
-from codex_orchestrator.codex import CodexError
+from codex_orchestrator.codex import CodexError, worker_model_summary
 from codex_orchestrator.cycle_store import find_history
 from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.github_pr_cli import PRAction
@@ -576,6 +576,7 @@ def deliver(
                     time.sleep(0.5)
             finished = Run.load(folder / "run.json")
             typer.echo(f"Run status: {finished.status}")
+            typer.echo(worker_model_summary(finished.model, folder))
             if finished.thread_id:
                 typer.echo(f"Session ID: {finished.thread_id}")
             if finished.token_usage:

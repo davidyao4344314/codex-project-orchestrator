@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -24,6 +25,40 @@ KEEP_SECRETS_PRIVATE = (
 
 class CodexError(RuntimeError):
     """An actionable error from the optional Codex planner."""
+
+
+def model_summary(model: str | None, diagnostics: str = "") -> str:
+    """Describe reported settings, falling back to explicitly labeled local configuration."""
+    try:
+        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        config = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        config = {}
+
+    def setting(header, requested, key):
+        match = re.search(rf"(?m)^{header}:[ \t]*(\S+)", diagnostics)
+        if match:
+            return f"{match.group(1)} (reported)"
+        if requested:
+            return f"{requested} (requested)"
+        configured = config.get(key)
+        if isinstance(configured, str) and re.fullmatch(r"[\w.:-]+", configured):
+            return f"{configured} (local config, unconfirmed)"
+        return "unreported"
+
+    return (
+        f"Model: {setting('model', model, 'model')} | "
+        f"Reasoning effort: {setting('reasoning effort', None, 'model_reasoning_effort')}"
+    )
+
+
+def worker_model_summary(model: str | None, folder: Path) -> str:
+    try:
+        with (folder / "stderr.log").open(encoding="utf-8", errors="replace") as stream:
+            diagnostics = stream.read(8192)
+    except OSError:
+        diagnostics = ""
+    return model_summary(model, diagnostics)
 
 
 def codex_candidates() -> list[Path]:
@@ -179,6 +214,7 @@ def codex_response(
                 )
         label = reported_model or f"unreported by CLI (requested {model or 'configured default'})"
         typer.echo(f"Response model: {label}", err=True)
+        typer.echo(model_summary(model, completed.stderr), err=True)
         if on_response is not None:
             on_response(reported_model)
         return result

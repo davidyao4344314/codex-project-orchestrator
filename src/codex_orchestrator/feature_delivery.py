@@ -16,6 +16,7 @@ from codex_orchestrator import (
     review_store,
     stage_branches,
 )
+from codex_orchestrator.codex import worker_model_summary
 from codex_orchestrator.coordination_store import design_fingerprint
 from codex_orchestrator.cycle_store import find_history
 from codex_orchestrator.design import check_source
@@ -52,6 +53,7 @@ def advance_tasks(path, stage_id, project, *, retry=False):
                 raise
             finished = Run.load(run_directory(path) / run.id / "run.json")
             typer.echo(f"{finished.task_id}: {finished.status}")
+            typer.echo(worker_model_summary(finished.model, run_directory(path) / run.id))
             if finished.agent_commit:
                 typer.echo("  Audited agent changes integrated into the stage branch.")
             if finished.status != "completed":

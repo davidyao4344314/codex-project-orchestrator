@@ -132,3 +132,25 @@ def test_response_model_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     output = capsys.readouterr().err
     assert "Request model: requested-model" in output
     assert (f"Response model: {reported}" if reported else "unreported by CLI") in output
+    assert "Reasoning effort:" in output
+
+
+def test_model_summary_distinguishes_reported_and_configured(tmp_path, monkeypatch):
+    from codex_orchestrator.codex import model_summary, worker_model_summary
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "config.toml").write_text(
+        'model = "configured-model"\nmodel_reasoning_effort = "medium"\n'
+    )
+    assert model_summary(None) == (
+        "Model: configured-model (local config, unconfirmed) | "
+        "Reasoning effort: medium (local config, unconfirmed)"
+    )
+    (tmp_path / "stderr.log").write_text("model: served-model\nreasoning effort: high\n")
+    assert worker_model_summary("requested-model", tmp_path) == (
+        "Model: served-model (reported) | Reasoning effort: high (reported)"
+    )
+    (tmp_path / "config.toml").unlink()
+    assert model_summary("requested-model") == (
+        "Model: requested-model (requested) | Reasoning effort: unreported"
+    )
