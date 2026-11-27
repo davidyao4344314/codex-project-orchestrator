@@ -170,7 +170,39 @@ reviewer always starts a fresh read-only turn.
 orchestrator cycle sessions "$SESSION"
 orchestrator cycle usage "$SESSION"
 orchestrator cycle usage "$SESSION" --details
+orchestrator cycle usage "$SESSION" --summary
+orchestrator cycle analyze "$SESSION"
+orchestrator cycle budget "$SESSION" --limit 50000
+orchestrator cycle budget "$SESSION"
 ```
+
+The terminal navigation menu also offers **Set or change cycle token budget** and
+**Analyze expensive and repeated operations**. The budget is opt-in per registered
+cycle (including its archived correction deliveries); set `--limit 0` to disable it.
+At 80% the menu warns you, and at 100% it prevents new managed Codex turns.
+An already-running turn can exceed the limit, and missing CLI usage means the
+observed count is a lower bound, not an account billing limit. Local checks,
+review of saved evidence and Git operations remain available. A new cycle
+starts without a budget until you configure it.
+
+The compact summary is also printed after finishing a cycle. It reports input
+plus output tokens, not cached input or reasoning tokens a second time. Coverage
+shows how many turns supplied both counts. The analyzer ranks tasks and roles
+by tokens and execution time and lists repeated and non-completed attempts.
+These signals help investigate inefficiency; retries are not necessarily waste.
+
+To compare with a regular Codex run, use the same goal, starting revision,
+acceptance tests and timing boundaries, then enter the measured baseline:
+
+```sh
+orchestrator cycle analyze "$SESSION" --baseline-tokens 60000 --baseline-seconds 180
+```
+
+The seconds measure summed AI turn durations, not total wall-clock project time.
+Token differences are withheld when any managed turn lacks complete token counts.
+The existing model palette (`orchestrator cycle models "$SESSION"`) remains
+the way to allocate models based on task difficulty; the analyzer never changes
+model or reasoning settings automatically.
 
 These commands only inspect local records. The first shows saved thread IDs; the second
 groups measured token usage and elapsed time by role, stage, task and fresh/resumed turns.
