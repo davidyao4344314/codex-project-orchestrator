@@ -225,11 +225,17 @@ def status(source: Path):
 
 @app.command()
 def usage(
-    source: Path, details: bool = typer.Option(False, help="Include individual turn records.")
+    source: Path,
+    details: bool = typer.Option(False, help="Include individual turn records."),
+    summary: bool = typer.Option(False, "--summary", help="Show a compact terminal table."),
 ):
     """Inspect local token and timing metrics without calling Codex."""
     try:
-        typer.echo(json.dumps(usage_report.usage_report(source, details=details), indent=2))
+        report = usage_report.usage_report(source, details=details)
+        if summary is True:
+            typer.echo("\n".join(usage_report.summary_lines(report)))
+        else:
+            typer.echo(json.dumps(report, indent=2))
     except (OSError, ValueError, CodexError) as exc:
         fail(exc)
 

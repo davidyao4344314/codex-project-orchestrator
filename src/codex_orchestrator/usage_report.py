@@ -45,6 +45,16 @@ def stats(records):
     ]
     totals["uncached_input_tokens"] = sum(uncached) if uncached else None
     coverage["uncached_input_tokens"] = len(uncached)
+    # Input and output are disjoint; cached and reasoning tokens are subsets.
+    complete = [
+        r.usage.input_tokens + r.usage.output_tokens
+        for r in records
+        if r.usage is not None
+        and r.usage.input_tokens is not None
+        and r.usage.output_tokens is not None
+    ]
+    totals["total_tokens"] = sum(complete) if complete else None
+    coverage["total_tokens"] = len(complete)
     commands = [r.observed_commands for r in records if r.observed_commands is not None]
     return {
         "attempts": len(records),
@@ -114,6 +124,23 @@ def usage_report(source: Path, *, details=False):
     if details:
         report["turns"] = [record.model_dump(mode="json") for record in records]
     return report
+
+
+def summary_lines(report):
+    """Concise terminal report; preserve unknowns and separate timing from tokens."""
+    yield "Cycle usage (observed tokens; incomplete coverage is not zero)"
+    yield f"{'Operation':<45} {'Tokens':>12} {'Seconds':>10} {'Coverage':>10}"
+    for label, group in [
+        *report["by_role"].items(),
+        ("TOTAL", report["total"]),
+    ]:
+        tokens = group["token_totals"]["total_tokens"]
+        covered = group["token_coverage_turns"]["total_tokens"]
+        display = f"{tokens:,}" if tokens is not None else "unknown"
+        yield (
+            f"{label:<45} {display:>12} {group['elapsed_seconds']:>10.2f} "
+            f"{covered}/{group['attempts']}"
+        )
 
 
 def session_report(source: Path):

@@ -80,6 +80,8 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     assert report["by_task"]["backend"]["token_totals"]["uncached_input_tokens"] == 100
     assert report["by_role"]["reviewer"]["token_totals"]["uncached_input_tokens"] is None
     assert report["total"]["token_totals"]["output_tokens"] == 80
+    assert report["total"]["token_totals"]["total_tokens"] == 450
+    assert report["total"]["token_coverage_turns"]["total_tokens"] == 3
     assert report["total"]["token_coverage_turns"]["cached_input_tokens"] == 2
     assert report["total"]["observed_tool_calls"] == 4
     assert report["total"]["observed_commands"] == 4
@@ -95,6 +97,9 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     result = runner.invoke(app, ["cycle", "usage", str(source), "--details"])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["total"]["attempts"] == 4
+    result = runner.invoke(app, ["cycle", "usage", str(source), "--summary"])
+    assert result.exit_code == 0, result.output
+    assert "TOTAL" in result.output and "450" in result.output and "3/4" in result.output
     result = runner.invoke(app, ["cycle", "sessions", str(source)])
     assert result.exit_code == 0, result.output
     bindings = json.loads(result.output)["sessions"]
