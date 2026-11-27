@@ -1,5 +1,6 @@
 """Opt-in cycle token limits based on already observed local turn receipts."""
 
+import logging
 from pathlib import Path
 
 from pydantic import Field
@@ -80,10 +81,12 @@ def describe(state) -> str:
     )
 
 
-def require_available(checkpoint: Path) -> None:
+def require_available(checkpoint: Path, *, warn=True) -> None:
     state = status(checkpoint)
     if state and state["exhausted"]:
         raise ValueError(
             describe(state)
             + ". No new Codex turn started. Raise or disable the cycle budget to continue."
         )
+    if warn and state and state["warning"]:
+        logging.getLogger(__name__).warning("%s", describe(state))

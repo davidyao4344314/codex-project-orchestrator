@@ -158,7 +158,7 @@ def start_run(state, path, task, context=None):
             package.require_ready()
             from codex_orchestrator.token_budget import require_available
 
-            require_available(path)
+            require_available(path, warn=False)
             run.context_digest = package.digest()
             folder.mkdir(parents=True)
             spec = prepare_worker(package, Path(state.project), folder)

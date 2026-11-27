@@ -179,7 +179,8 @@ orchestrator cycle budget "$SESSION"
 The terminal navigation menu also offers **Set or change cycle token budget** and
 **Analyze expensive and repeated operations**. The budget is opt-in per registered
 cycle (including its archived correction deliveries); set `--limit 0` to disable it.
-At 80% the menu warns you, and at 100% it prevents new managed Codex turns.
+At 80% the menu and new-turn dispatch warn you, and at 100% it prevents new
+managed Codex turns.
 An already-running turn can exceed the limit, and missing CLI usage means the
 observed count is a lower bound, not an account billing limit. Local checks,
 review of saved evidence and Git operations remain available. A new cycle

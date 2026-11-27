@@ -117,7 +117,7 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     assert analysis["baseline_comparison"]["tokens"]["difference"] is None
 
 
-def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_session):
+def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_session, caplog):
     source, _ = approved_session
     cycle_manager.register(source)
     project = source.parent
@@ -127,6 +127,7 @@ def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_sessi
     assert token_budget.status(design)["warning"]
     assert token_budget.status(design)["coverage"] == 0
     record(design, project, "worker", {"input_tokens": 15, "output_tokens": 10})
+    assert "approaching limit" in caplog.text
     assert token_budget.status(source)["observed_tokens"] == 105
     assert token_budget.status(source)["exhausted"]
     receipts = session_manager.read_turns(design)
