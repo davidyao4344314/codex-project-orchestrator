@@ -68,6 +68,7 @@ def stats(records):
             for r in records
         ),
         "elapsed_seconds": round(sum(r.elapsed_seconds or 0 for r in records), 2),
+        "elapsed_coverage_turns": sum(r.elapsed_seconds is not None for r in records),
         "prompt_bytes": sum(r.prompt_bytes for r in records),
         "full_vs_compact_prompt_bytes_saved": sum(
             r.full_prompt_bytes - r.prompt_bytes for r in records if r.full_prompt_bytes is not None
@@ -141,6 +142,12 @@ def summary_lines(report):
             f"{label:<45} {display:>12} {group['elapsed_seconds']:>10.2f} "
             f"{covered}/{group['attempts']}"
         )
+    if report["by_stage"]:
+        yield "Stage breakdown (subset of the total above):"
+        for stage, group in report["by_stage"].items():
+            tokens = group["token_totals"]["total_tokens"]
+            display = f"{tokens:,}" if tokens is not None else "unknown"
+            yield f"{stage:<45} {display:>12} {group['elapsed_seconds']:>10.2f}"
 
 
 def session_report(source: Path):

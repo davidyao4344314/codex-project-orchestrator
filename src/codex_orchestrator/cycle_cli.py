@@ -21,6 +21,7 @@ from codex_orchestrator import (
     stage_branches,
     token_budget,
     usage_report,
+    workflow_analysis,
 )
 from codex_orchestrator.codex import CodexError, worker_model_summary
 from codex_orchestrator.cycle_store import find_history
@@ -242,6 +243,23 @@ def usage(
 
 
 @app.command()
+def analyze(
+    source: Path,
+    baseline_tokens: int | None = typer.Option(None, min=1),
+    baseline_seconds: float | None = typer.Option(None, min=0),
+):
+    """Rank expensive operations and compare against an optional measured baseline."""
+    try:
+        report = usage_report.usage_report(source)
+        result = workflow_analysis.analyze(
+            report, baseline_tokens=baseline_tokens, baseline_seconds=baseline_seconds
+        )
+        typer.echo(json.dumps(result, indent=2))
+    except (OSError, ValueError) as exc:
+        fail(exc)
+
+
+@app.command()
 def budget(
     source: Path,
     limit: int | None = typer.Option(None, "--limit", min=0, help="Zero disables the limit."),
@@ -431,6 +449,10 @@ def finish(source: Path, changes: str | None = None, feedback: str | None = None
             )
         cycle = cycle_manager.complete(source.resolve(), changes, feedback)
         typer.echo(f"Cycle {cycle.number:03d} completed at {cycle.completed_at.isoformat()}.")
+        try:
+            typer.echo("\n".join(usage_report.summary_lines(usage_report.usage_report(source))))
+        except (OSError, ValueError) as exc:
+            typer.echo(f"Usage summary unavailable: {exc}", err=True)
         typer.echo("Use cycle next when you have another idea.")
     except (OSError, ValueError, CodexError) as exc:
         fail(exc)

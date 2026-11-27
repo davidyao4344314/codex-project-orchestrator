@@ -197,6 +197,7 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
         options.extend(
             [
                 ("View token usage and performance", "usage"),
+                ("Analyze expensive and repeated operations", "analyze"),
                 ("Set or change cycle token budget", "budget"),
                 ("View cycle history", "history"),
                 ("Save and exit", "exit"),
@@ -251,7 +252,9 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
             elif action == "context":
                 context_menu(source, path)
             elif action == "usage":
-                cli.usage(source, details=False)
+                cli.usage(source, details=False, summary=True)
+            elif action == "analyze":
+                cli.analyze(source, baseline_tokens=None, baseline_seconds=None)
             elif action == "budget":
                 limit = typer.prompt(
                     "Token limit (0 = disabled)",

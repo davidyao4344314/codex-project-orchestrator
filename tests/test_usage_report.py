@@ -42,6 +42,7 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     source, state = approved_session
     project = source.parent
     cycle_manager.register(source)
+    token_budget.configure(source, 1_000)
     first = record(
         source,
         project,
@@ -74,6 +75,8 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     record(new_design, project, "reviewer", {}, persistent=False, stage_id="core")
     report = usage_report(source, details=True)
     assert report["cycle"] == 1 and report["current_session"] == str(new)
+    assert token_budget.status(new)["observed_tokens"] == 450
+    assert token_budget.status(new)["limit"] == 1_000
     assert report["total"]["attempts"] == 4
     assert report["total"]["resume_attempts"] == 1
     assert report["total"]["token_totals"]["input_tokens"] == 370
@@ -106,6 +109,12 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     bindings = json.loads(result.output)["sessions"]
     assert {b["role"] for b in bindings} == {"requirements", "worker:dev:backend:write"}
     assert next(b for b in bindings if b["role"] == "requirements")["current_delivery"] is False
+    result = runner.invoke(app, ["cycle", "analyze", str(source), "--baseline-tokens", "600"])
+    assert result.exit_code == 0, result.output
+    analysis = json.loads(result.output)
+    assert analysis["tasks_by_tokens"][0]["name"] == "backend"
+    assert analysis["tasks_by_tokens"][0]["tokens"] == 250
+    assert analysis["baseline_comparison"]["tokens"]["difference"] is None
 
 
 def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_session):
@@ -128,3 +137,14 @@ def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_sessi
     record(design, project, "worker", {"input_tokens": 1, "output_tokens": 1})
     token_budget.configure(source, 0)
     assert token_budget.status(source) is None
+
+
+def test_analyzer_compares_only_complete_token_usage(approved_session):
+    from codex_orchestrator.workflow_analysis import analyze
+
+    source, _ = approved_session
+    record(source, source.parent, "intake", {"input_tokens": 20, "output_tokens": 10}, task_id="a")
+    record(source, source.parent, "intake", {"input_tokens": 10, "output_tokens": 10}, task_id="a")
+    report = analyze(usage_report(source), baseline_tokens=80)
+    assert report["repeated_tasks"] == {"a": 2}
+    assert report["baseline_comparison"]["tokens"]["difference"] == -30
