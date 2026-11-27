@@ -156,6 +156,9 @@ def start_run(state, path, task, context=None):
             if feedback:
                 run.feedback_id = feedback.id
             package.require_ready()
+            from codex_orchestrator.token_budget import require_available
+
+            require_available(path)
             run.context_digest = package.digest()
             folder.mkdir(parents=True)
             spec = prepare_worker(package, Path(state.project), folder)

@@ -255,6 +255,9 @@ def begin_turn(
 ) -> ManagedTurn:
     """Consume the previous binding before dispatch so a crash cannot reuse ambiguous history."""
     checkpoint = checkpoint.resolve()
+    from codex_orchestrator.token_budget import require_available
+
+    require_available(checkpoint)
     scope = digest(
         {
             "version": 1,

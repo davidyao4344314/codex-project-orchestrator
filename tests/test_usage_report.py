@@ -1,9 +1,10 @@
 import json
 from uuid import uuid4
 
+import pytest
 from typer.testing import CliRunner
 
-from codex_orchestrator import cycle_manager, session_manager
+from codex_orchestrator import cycle_manager, session_manager, token_budget
 from codex_orchestrator.cli import app
 from codex_orchestrator.cycle_store import ArchivedDelivery, find_history
 from codex_orchestrator.usage_report import usage_report
@@ -105,3 +106,25 @@ def test_usage_report_aggregates_current_and_archived_deliveries_without_inferen
     bindings = json.loads(result.output)["sessions"]
     assert {b["role"] for b in bindings} == {"requirements", "worker:dev:backend:write"}
     assert next(b for b in bindings if b["role"] == "requirements")["current_delivery"] is False
+
+
+def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_session):
+    source, _ = approved_session
+    cycle_manager.register(source)
+    project = source.parent
+    design = source.with_suffix(".design.json")
+    token_budget.configure(source, 100)
+    record(source, project, "requirements", {"input_tokens": 80})
+    assert token_budget.status(design)["warning"]
+    assert token_budget.status(design)["coverage"] == 0
+    record(design, project, "worker", {"input_tokens": 15, "output_tokens": 10})
+    assert token_budget.status(source)["observed_tokens"] == 105
+    assert token_budget.status(source)["exhausted"]
+    receipts = session_manager.read_turns(design)
+    with pytest.raises(ValueError, match="No new Codex turn started"):
+        session_manager.begin_turn(design, project, "worker", None, "boundary")
+    assert session_manager.read_turns(design) == receipts
+    token_budget.configure(source, 200)
+    record(design, project, "worker", {"input_tokens": 1, "output_tokens": 1})
+    token_budget.configure(source, 0)
+    assert token_budget.status(source) is None

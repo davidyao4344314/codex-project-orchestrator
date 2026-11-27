@@ -12,6 +12,7 @@ from codex_orchestrator import (
     github_pr,
     recovery,
     stage_branches,
+    token_budget,
 )
 from codex_orchestrator.codex import CodexError
 from codex_orchestrator.cycle_store import find_history, histories
@@ -125,6 +126,9 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
         path = source.with_suffix(".design.json")
         typer.echo(f"\n{history.name} — Cycle {cycle.number:03d} ({cycle.status})")
         typer.echo(f"Goal: {cycle.goal}\nSession: {source}")
+        budget = token_budget.status(source)
+        if budget is not None:
+            typer.echo(token_budget.describe(budget))
         options = []
         state = None
         stage = base = None
@@ -193,6 +197,7 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
         options.extend(
             [
                 ("View token usage and performance", "usage"),
+                ("Set or change cycle token budget", "budget"),
                 ("View cycle history", "history"),
                 ("Save and exit", "exit"),
             ]
@@ -247,6 +252,13 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
                 context_menu(source, path)
             elif action == "usage":
                 cli.usage(source, details=False)
+            elif action == "budget":
+                limit = typer.prompt(
+                    "Token limit (0 = disabled)",
+                    type=int,
+                    default=budget["limit"] if budget else 0,
+                )
+                cli.budget(source, limit=limit)
             elif action == "history":
                 cli.history(source)
         except typer.Exit:

@@ -19,6 +19,7 @@ from codex_orchestrator import (
     review_agent,
     review_store,
     stage_branches,
+    token_budget,
     usage_report,
 )
 from codex_orchestrator.codex import CodexError, worker_model_summary
@@ -237,6 +238,21 @@ def usage(
         else:
             typer.echo(json.dumps(report, indent=2))
     except (OSError, ValueError, CodexError) as exc:
+        fail(exc)
+
+
+@app.command()
+def budget(
+    source: Path,
+    limit: int | None = typer.Option(None, "--limit", min=0, help="Zero disables the limit."),
+):
+    """Inspect or change the observed-token limit for this registered cycle."""
+    try:
+        if limit is not None:
+            token_budget.configure(source, limit)
+        typer.echo(token_budget.describe(token_budget.status(source)))
+        typer.echo("Limits stop new managed turns; an in-flight turn may exceed the limit.")
+    except (OSError, ValueError) as exc:
         fail(exc)
 
 
