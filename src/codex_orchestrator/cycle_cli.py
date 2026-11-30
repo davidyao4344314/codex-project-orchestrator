@@ -41,6 +41,8 @@ def start(
     local: bool = typer.Option(False, "--local"),
     timeout: int = typer.Option(300, min=1),
     record: bool = typer.Option(False, "--record", help="Record terminal output locally"),
+    remaining_tokens: int | None = typer.Option(None, "--remaining-tokens", min=2),
+    percent: int = typer.Option(50, "--percent", min=1, max=100),
 ):
     """Guide a project from saved planning through delivery and the next cycle."""
     from codex_orchestrator.cycle_navigation import run
@@ -49,7 +51,14 @@ def start(
     try:
         with record_terminal(directory) if record else nullcontext():
             try:
-                run(source, directory, local=local, timeout=timeout)
+                run(
+                    source,
+                    directory,
+                    local=local,
+                    timeout=timeout,
+                    remaining_tokens=remaining_tokens,
+                    percent=percent,
+                )
             except (KeyboardInterrupt, typer.Abort):
                 typer.echo("Progress saved. Run cycle start again to resume.")
             except (OSError, ValueError, CodexError) as exc:
@@ -263,10 +272,19 @@ def analyze(
 def budget(
     source: Path,
     limit: int | None = typer.Option(None, "--limit", min=0, help="Zero disables the limit."),
+    remaining_tokens: int | None = typer.Option(None, "--remaining-tokens", min=2),
+    percent: int = typer.Option(50, "--percent", min=1, max=100),
 ):
     """Inspect or change the observed-token limit for this registered cycle."""
     try:
-        if limit is not None:
+        if limit is not None and remaining_tokens is not None:
+            raise ValueError("Choose either a cycle limit or a share of the remaining allowance.")
+        if remaining_tokens is not None:
+            share = token_budget.allocate_remaining(source, remaining_tokens, percent)
+            typer.echo(
+                f"Allocated {share:,} additional observed tokens ({percent}% of supplied estimate)."
+            )
+        elif limit is not None:
             token_budget.configure(source, limit)
         typer.echo(token_budget.describe(token_budget.status(source)))
         typer.echo("Limits stop new managed turns; an in-flight turn may exceed the limit.")

@@ -41,6 +41,21 @@ def configure(source: Path, limit: int) -> None:
         TokenBudget(limit=limit).save(path)
 
 
+def allocate_remaining(source: Path, remaining_tokens: int, percent: int = 50) -> int:
+    """Allocate a share of a user-measured remaining local token allowance."""
+    from codex_orchestrator.usage_report import usage_report
+
+    share = remaining_tokens * percent // 100
+    if not 1 <= percent <= 100 or share <= 0:
+        raise ValueError(
+            "Supply a positive remaining allowance and percentage yielding at least one token."
+        )
+    tokens = usage_report(source)["total"]["token_totals"]
+    observed = (tokens["input_tokens"] or 0) + (tokens["output_tokens"] or 0)
+    configure(source, observed + share)
+    return share
+
+
 def status(source: Path):
     path = budget_path(source)
     if path is None or not path.exists():

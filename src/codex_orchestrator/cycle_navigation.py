@@ -108,7 +108,15 @@ def context_menu(source, path):
     )
 
 
-def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
+def run(
+    source=None,
+    directory=Path("plans"),
+    *,
+    local=False,
+    timeout=300,
+    remaining_tokens=None,
+    percent=50,
+):
     from codex_orchestrator import cycle_cli as cli
 
     directory = directory.expanduser().resolve()
@@ -119,6 +127,13 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
         if not typer.confirm("Register this saved planning session?", default=False):
             return
         cycle_manager.register(source)
+    if remaining_tokens is not None:
+        _, history = find_history(source)
+        source = source.parent / history.cycles[-1].session_name
+        share = token_budget.allocate_remaining(source, remaining_tokens, percent)
+        typer.echo(
+            f"Allocated {share:,} additional observed tokens ({percent}% of supplied estimate)."
+        )
     while True:
         _, history = find_history(source)
         cycle = history.cycles[-1]
@@ -261,7 +276,7 @@ def run(source=None, directory=Path("plans"), *, local=False, timeout=300):
                     type=int,
                     default=budget["limit"] if budget else 0,
                 )
-                cli.budget(source, limit=limit)
+                cli.budget(source, limit=limit, remaining_tokens=None, percent=50)
             elif action == "history":
                 cli.history(source)
         except typer.Exit:

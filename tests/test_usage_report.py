@@ -149,3 +149,14 @@ def test_analyzer_compares_only_complete_token_usage(approved_session):
     report = analyze(usage_report(source), baseline_tokens=80)
     assert report["repeated_tasks"] == {"a": 2}
     assert report["baseline_comparison"]["tokens"]["difference"] == -30
+
+
+def test_allocate_half_of_remaining_allowance(approved_session):
+    source, _ = approved_session
+    cycle_manager.register(source)
+    record(source, source.parent, "requirements", {"input_tokens": 100, "output_tokens": 20})
+    result = CliRunner().invoke(app, ["cycle", "budget", str(source), "--remaining-tokens", "1000"])
+    assert result.exit_code == 0, result.output
+    state = token_budget.status(source)
+    assert state["limit"] == 620
+    assert state["remaining_observed"] == 500
