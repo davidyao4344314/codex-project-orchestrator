@@ -312,6 +312,22 @@ def _generate_design(state, output, timeout, data, turn):
         state.pending_question = reply.question
         state.pending_question_model = model_label(state.architect_model, actual_model)
         state.requires_requirement_change = reply.requires_requirement_change
+        question = " ".join((reply.question or "").casefold().split())
+        repeated = any(" ".join(a.prompt.casefold().split()) == question for a in state.answers)
+        access_blocked = any(
+            phrase in question
+            for phrase in (
+                "operation not permitted",
+                "permission denied",
+                "local reads are still blocked",
+            )
+        )
+        if repeated or access_blocked:
+            state.save(output)
+            raise CodexError(
+                "Architect clarification stalled. Progress saved. Resolve project access or "
+                "supply the missing context before explicitly resuming."
+            )
     else:
         try:
             validate_design(reply.design, state.source.brief, Path(state.project))
@@ -492,6 +508,7 @@ def run_design(state: DesignSession, output: Path, timeout: int) -> None:
     typer.echo(f"Technical-design session: {output}")
     typer.echo("Type :save to save and exit, or :models to change the architect model.")
     needs_setup = True
+    draft_turns = 0
     try:
         while True:
             planning_source(state)
@@ -521,6 +538,12 @@ def run_design(state: DesignSession, output: Path, timeout: int) -> None:
                     continue
                 submit_design_answer(state, output, answer)
             else:
+                if draft_turns >= 3:
+                    raise CodexError(
+                        "Architect reached three drafting attempts in this run. "
+                        "Progress saved. Review the answers before explicitly resuming."
+                    )
+                draft_turns += 1
                 generate_design(state, output, timeout)
     except typer.Abort:
         typer.echo("Technical-design session saved.")

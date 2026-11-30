@@ -10,6 +10,24 @@ from codex_orchestrator.session import PlanningSession
 runner = CliRunner()
 
 
+def test_architect_stops_when_repository_access_is_blocked(approved_session, monkeypatch):
+    from codex_orchestrator.design import generate_design
+
+    source, _ = approved_session
+    state, path = prepare_design(source, None, architect_model=None, agent_model=None)
+    monkeypatch.setattr(
+        "codex_orchestrator.design.codex_response",
+        lambda *args, **kwargs: DesignReply(
+            question="Operation not permitted. Can you supply files?",
+            requires_requirement_change=False,
+            design=None,
+        ),
+    )
+    with pytest.raises(CodexError, match="clarification stalled"):
+        generate_design(state, path, 30)
+    assert DesignSession.load(path).pending_question
+
+
 def test_design_command_bound_to_approved_source(approved_session, technical_payload, monkeypatch):
     source_path, source = approved_session
     calls = []
