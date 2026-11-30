@@ -164,53 +164,82 @@ def run_bounded(command: list[str], timeout: int):
             raise
 
 
-def execute(project: Path, image: str, tests: list[str], timeout: int = 60) -> ExecutionResult:
+def validate_execution(image: str, tests: list[str], timeout: int) -> None:
     if not IMAGE_ID.fullmatch(image):
         raise ValueError("Supply a locally approved immutable Docker image ID (sha256:...).")
     validate_selectors(tests)
     if not 1 <= timeout <= 600:
         raise ValueError("Timeout must be between 1 and 600 seconds.")
-    name = "testbridge-" + uuid4().hex
+
+
+def execute_snapshot(
+    snapshot: Path,
+    digest: str,
+    image: str,
+    tests: list[str],
+    timeout: int = 60,
+    *,
+    run_id: str | None = None,
+) -> ExecutionResult:
+    validate_execution(image, tests, timeout)
+    name = run_id or "testbridge-" + uuid4().hex
+    if not re.fullmatch(r"testbridge-[0-9a-f]{32}", name):
+        raise ValueError("Invalid internal run identity.")
     start = time.monotonic()
-    digest = None
     try:
-        with TemporaryDirectory(prefix="testbridge-") as temporary:
-            snapshot = Path(temporary) / "snapshot"
-            digest = export_snapshot(project, snapshot)
-            for test in tests:
-                if not (snapshot / test.split("::", 1)[0]).exists():
-                    raise ValueError(f"Test selector is missing from the tracked snapshot: {test}")
-            command = docker_command(image, name, snapshot, tests)
-            try:
-                code, raw, truncated, timed_out = run_bounded(command, timeout)
-            finally:
-                # Only the uniquely named, locally created container is targeted.
-                cleanup = subprocess.run(
-                    ["docker", "rm", "-f", name],
-                    capture_output=True,
-                    timeout=10,
-                )
-                if cleanup.returncode and b"No such container" not in cleanup.stderr:
-                    raise RuntimeError("Container cleanup could not be confirmed.")
-            output, junit_xml = extract_junit(raw.decode("utf-8", errors="replace"), truncated)
-            return ExecutionResult(
-                run_id=name,
-                snapshot_digest=digest,
-                image_id=image,
-                status="timed_out"
-                if timed_out
-                else ("infrastructure_error" if code in {125, 126, 127} else "exited"),
-                exit_code=code,
-                duration_ms=int((time.monotonic() - start) * 1000),
-                output=output,
-                output_truncated=truncated,
-                junit_xml=junit_xml,
-                selectors=tests,
+        for test in tests:
+            if not (snapshot / test.split("::", 1)[0]).exists():
+                raise ValueError(f"Test selector is missing from the tracked snapshot: {test}")
+        command = docker_command(image, name, snapshot, tests)
+        try:
+            code, raw, truncated, timed_out = run_bounded(command, timeout)
+        finally:
+            # Only the uniquely named, locally created container is targeted.
+            cleanup = subprocess.run(
+                ["docker", "rm", "-f", name],
+                capture_output=True,
+                timeout=10,
             )
+            if cleanup.returncode and b"No such container" not in cleanup.stderr:
+                raise RuntimeError("Container cleanup could not be confirmed.")
+        output, junit_xml = extract_junit(raw.decode("utf-8", errors="replace"), truncated)
+        return ExecutionResult(
+            run_id=name,
+            snapshot_digest=digest,
+            image_id=image,
+            status="timed_out"
+            if timed_out
+            else ("infrastructure_error" if code in {125, 126, 127} else "exited"),
+            exit_code=code,
+            duration_ms=int((time.monotonic() - start) * 1000),
+            output=output,
+            output_truncated=truncated,
+            junit_xml=junit_xml,
+            selectors=tests,
+        )
     except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
         return ExecutionResult(
             run_id=name,
             snapshot_digest=digest,
+            image_id=image,
+            status="infrastructure_error",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            error=str(exc),
+            selectors=tests,
+        )
+
+
+def execute(project: Path, image: str, tests: list[str], timeout: int = 60) -> ExecutionResult:
+    validate_execution(image, tests, timeout)
+    start = time.monotonic()
+    try:
+        with TemporaryDirectory(prefix="testbridge-") as temporary:
+            snapshot = Path(temporary) / "snapshot"
+            digest = export_snapshot(project, snapshot)
+            return execute_snapshot(snapshot, digest, image, tests, timeout)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return ExecutionResult(
+            run_id="testbridge-" + uuid4().hex,
             image_id=image,
             status="infrastructure_error",
             duration_ms=int((time.monotonic() - start) * 1000),

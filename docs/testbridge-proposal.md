@@ -7,8 +7,9 @@ It accepts labeled, recorded observations and generates a deterministic JSON
 report using predefined rules. See [the runnable examples](../examples/testbridge/README.md).
 Milestones 2 and 3 add `testbridge run` with a tracked-file snapshot, restricted
 Docker pytest runner, bounded JUnit transport, normalized test cases and
-explicit acceptance-check mappings for deterministic diagnosis. The history
-store remains proposed.
+explicit acceptance-check mappings for deterministic diagnosis. Milestone 4 adds
+SQLite run receipts, report retrieval, request replay protection and regression
+comparison. The orchestrator adapter remains proposed.
 
 ## 1. Where verification happens today
 

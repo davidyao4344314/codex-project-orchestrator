@@ -76,4 +76,35 @@ investigating `NotesStore.load`. The diagnosis uses the actual run rather than
 the recorded example fixture. The hypothesis and recommended next check remain
 separate from observed evidence. Project-controlled tests can influence their own
 JUnit report, so independent acceptance suites are still required for strong
-delivery verification. Persistent history is the next milestone.
+delivery verification.
+
+## Milestone 4: persistent history and regression comparisons
+
+Every valid `run` request now stores a local SQLite receipt and report in
+`.testbridge/history.sqlite3`. Use `--db PATH` to choose another database, preferably
+outside the tested tree. The default directory is ignored by Git.
+
+```sh
+python -m testbridge history
+python -m testbridge history --project examples/testbridge/runner-fixture
+python -m testbridge report RUN_ID
+python -m testbridge compare BASELINE_RUN_ID CURRENT_RUN_ID
+```
+
+Use the IDs printed by `history` in place of the examples. A run can also take
+`--request-id my-attempt` and `--previous-run RUN_ID`. Repeating the same request
+ID with identical code snapshot, image, selectors, mapping, timeout and previous
+run returns the saved report. Changed inputs require a new request ID. Without a
+request ID, each invocation creates a new run. Receipts reserved before execution
+prevent simultaneous duplicate dispatch. An interrupted invocation is recorded;
+an abrupt process termination may leave an unfinished `running` receipt, which
+cannot be replayed. Use a new request ID after reviewing that receipt.
+
+Comparisons report new failures, fixed tests, missing observations, changed test
+selection, runner differences and duration changes. Only observed common tests
+can be classified as fixed or regressed. Changes in runner image or incomplete
+reports prevent a comparable classification. TestBridge cannot establish whether
+test assertions themselves were weakened between runs.
+
+The SQLite history contains diagnostic logs and is intended for local use.
+Orchestrator integration is the next milestone.

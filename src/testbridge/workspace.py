@@ -9,7 +9,7 @@ from pathlib import Path
 MAX_FILES = 2000
 MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
-PRIVATE_PARTS = {".git", ".codex", ".ssh", ".aws", ".venv", "node_modules", "plans"}
+PRIVATE_PARTS = {".git", ".codex", ".ssh", ".aws", ".venv", "node_modules", "plans", ".testbridge"}
 PRIVATE_NAMES = {"auth.json", "credentials.json", "secrets.json", "secrets.toml"}
 
 
