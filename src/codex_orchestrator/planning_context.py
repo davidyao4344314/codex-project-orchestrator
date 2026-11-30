@@ -116,7 +116,12 @@ def repository_map(project: Path, goal: str) -> dict:
                         words = set(re.findall(r"[a-z0-9]{3,}", relative.as_posix().lower()))
                         score = len(words & hints) * 4 + (relative.stem.lower() in IMPORTANT)
                         candidates.append((-score, len(relative.parts), relative.as_posix()))
-        except OSError:
+        except OSError as exc:
+            if folder == root:
+                raise CodexError(
+                    f"Cannot inspect project folder {root}: {exc}. "
+                    "Restore project read access before resuming planning."
+                ) from exc
             incomplete = True
     paths = []
     for _, _, name in sorted(candidates):

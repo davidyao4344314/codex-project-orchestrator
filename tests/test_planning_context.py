@@ -59,6 +59,15 @@ def test_planning_budget_fails_without_dropping_requirements():
         planning_prompt("Plan", {"goal": "x" * MAX_PROMPT_BYTES})
 
 
+def test_repository_map_fails_on_unreadable_root(tmp_path, monkeypatch):
+    def denied(_):
+        raise PermissionError("Operation not permitted")
+
+    monkeypatch.setattr("codex_orchestrator.planning_context.os.scandir", denied)
+    with pytest.raises(CodexError, match="Restore project read access"):
+        repository_map(tmp_path, "Build")
+
+
 def test_outline_uses_no_second_model_and_keeps_scope(tmp_path, monkeypatch):
     path = tmp_path / "session.json"
     policy = ModelPolicy(
