@@ -17,8 +17,19 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("diagnose", help="Analyze supplied test observations.")
     command.add_argument("results", type=Path)
+    run = commands.add_parser("run", help="Execute pytest in an isolated local Docker container.")
+    run.add_argument("project", type=Path)
+    run.add_argument("--image", required=True, help="Operator-approved immutable Docker image ID.")
+    run.add_argument("--test", action="append", required=True, dest="tests")
+    run.add_argument("--timeout", type=int, default=60)
     args = parser.parse_args(argv)
     try:
+        if args.command == "run":
+            from testbridge.runner import execute
+
+            result = execute(args.project, args.image, args.tests, args.timeout)
+            print(result.model_dump_json(indent=2))
+            return 0 if result.status == "exited" else 2
         with args.results.open("rb") as stream:
             raw = stream.read(MAX_INPUT_BYTES + 1)
         if len(raw) > MAX_INPUT_BYTES:

@@ -24,4 +24,30 @@ The diagnostic points to the example loader and recommends comparing paths.
 The incomplete fixture lacks a passing prerequisite, so the same rule cannot
 identify the reload path. Empty observations are always incomplete.
 
-Actual isolated test execution and storage are later milestones.
+## Milestone 2: isolated execution
+
+Build the operator-approved image once. The runner accepts its immutable image ID
+and never pulls images automatically.
+
+```sh
+docker build -t testbridge-pytest:local -f examples/testbridge/Dockerfile examples/testbridge
+IMAGE="$(docker image inspect testbridge-pytest:local --format '{{.Id}}')"
+python -m testbridge run examples/testbridge/runner-fixture --image "$IMAGE" --test test_sample.py::test_pass
+python -m testbridge run examples/testbridge/runner-fixture --image "$IMAGE" --test test_sample.py::test_fail
+python -m testbridge run examples/testbridge/runner-fixture --image "$IMAGE" --test test_sample.py::test_timeout --timeout 2
+python -m testbridge run examples/testbridge/runner-fixture --image "$IMAGE" --test test_sample.py::test_isolation
+```
+
+Run the examples in a Git checkout. Snapshot export uses current tracked files
+(including edits), excludes untracked files, common credential paths and Git
+metadata, and rejects missing tracked files or symlinks. Select an operator-approved
+project and image. The container runs with a read-only snapshot, disabled network,
+resource limits and a bounded scratch directory. Docker access is required and
+there is no host execution fallback.
+
+The execution report contains the snapshot and image IDs, duration, raw exit
+code, bounded combined output and timeout/infrastructure status. For this
+milestone `exited` means the process returned, with its actual exit code recorded.
+The command returns 0 for an exited test process and 2 for timeout, infrastructure
+failure or invalid input. Per-test normalization, diagnostic integration and
+storage are subsequent milestones.
