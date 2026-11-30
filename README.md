@@ -3,6 +3,73 @@
 A Python project planner and local execution coordinator. The current development-cycle
 prototype is terminal-based; the existing Streamlit dashboard remains available separately.
 
+## What the orchestrator can do today
+
+The orchestrator turns a software development goal into an approved plan, implements
+it in stages, and guides you through testing, review, Git delivery and the next
+development cycle. It uses the Codex CLI for model operations and Python for local
+workflow state, scheduling, validation and Git operations.
+
+| Capability | Current behavior |
+| --- | --- |
+| Conversational terminal | Ask for a goal, resume an existing cycle, interpret ambiguous requests while idle, and display progress or usage during worker execution. |
+| Requirements and architecture | Collect requirements, generate a technical design, define task ownership, dependencies, context, acceptance criteria and stage boundaries. |
+| Agent and model allocation | Assign workstreams and models using an approved model palette and task difficulty. Support explicit model choices. |
+| Context management | Supply bounded repository context, reuse eligible Codex sessions and compact repeated inputs. Stop stalled architect clarifications and limit drafting attempts. |
+| Execution | Dispatch approved tasks through the coordinator, isolate eligible agent changes, collect worker results and verify planned checks. |
+| Feedback and clarification | Save blocked-worker questions and scoped user feedback, then retry the affected assignment. |
+| Verification and review | Present automated evidence and user testing instructions, perform an independent AI review and require explicit Git publication approval. |
+| Git and GitHub | Create stage branches, manage eligible agent worktrees, commit reviewed changes, push approved commits, and guide pull request creation and merging. |
+| Cycle history and recovery | Preserve timestamped goals, feedback, commits, session IDs and evidence. Resume saved cycles and inspect interrupted workers. |
+| Usage analysis and budgeting | Track observed tokens, execution time, tool activity and repeated attempts. Apply a local cycle budget and compare measured results with a supplied baseline. |
+
+### Current development workflow
+
+```text
+User goal
+  -> Requirements and clarification
+  -> Technical design and human approval
+  -> Task allocation and context preparation
+  -> Worker execution and automated checks
+  -> User testing and independent AI review
+  -> Explicit Git delivery approval
+  -> Record cycle outcome and ask for the next goal
+```
+
+When a worker needs a decision, the conversational terminal presents its blocker
+and accepts a task-specific answer. Common progress and usage commands read local
+records, so they do not consume additional model turns.
+
+### Quickest way to try the current version
+
+From the orchestrator repository, activate your Python environment and open a
+separate test project:
+
+```sh
+source .venv/bin/activate
+orchestrator chat /path/to/test-project --record
+```
+
+Say `continue` to start or resume the workflow. During a worker run, type
+`progress`, `usage`, or `pause`. The existing `orchestrator cycle start --record`
+menu remains available for detailed control.
+
+### Current limitations
+
+- Workers execute serially. A blocked stage waits for the user's decision before
+  dispatching its next task.
+- Worker answers are saved as scoped feedback and require an explicit retry.
+- The token budget uses observed local CLI usage. A percentage of a user-supplied
+  remaining-token estimate can be allocated, but the actual Codex five-hour
+  account allowance is not automatically measured.
+- Automatic reasoning-effort routing and model escalation remain future features.
+  The terminal distinguishes reported model settings from requested or locally
+  configured settings.
+
+The repository has 346 passing automated tests as of the conversational terminal
+release. Model calls in automated tests are simulated, so live Codex behavior
+still needs manual acceptance testing.
+
 ## Quick start: open a terminal and test the latest code
 
 ### 1. Open the orchestrator in a fresh terminal (macOS)
