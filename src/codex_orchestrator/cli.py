@@ -31,6 +31,22 @@ def main() -> None:
 
 
 @app.command()
+def chat(
+    project: Annotated[Path, typer.Argument(exists=True, file_okay=False, resolve_path=True)],
+    directory: Path = Path("plans"),
+    timeout: int = typer.Option(300, min=1),
+) -> None:
+    """Talk to the organizer over a saved development cycle."""
+    from codex_orchestrator.chat import run
+
+    try:
+        run(project, directory, timeout=timeout)
+    except (OSError, ValueError, CodexError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+
+
+@app.command()
 def plan(
     project: Annotated[
         Path,
