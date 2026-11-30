@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+from test_git_service import accepted as accepted
+from test_stage_branch_services import project as project
 from typer.testing import CliRunner
 
 from codex_orchestrator.cli import app
@@ -57,3 +59,22 @@ def test_chat_proposal_requires_confirmation(monkeypatch, tmp_path):
     )
     assert result.exit_code == 0, result.output
     assert not calls
+
+
+def test_chat_delivery_requires_commit_approval(project):
+    from pathlib import Path
+
+    from codex_orchestrator import cycle_manager, git_service
+    from codex_orchestrator.design_models import DesignSession
+
+    root, path = project
+    source = Path(DesignSession.load(path).source_file)
+    cycle_manager.register(source)
+    git_service.git(root, "remote", "remove", "origin")
+    result = CliRunner().invoke(
+        app,
+        ["chat", str(root), "--directory", str(source.parent)],
+        input="continue\nTested counter\nn\n:save\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert not git_service.publication_path(path).exists()

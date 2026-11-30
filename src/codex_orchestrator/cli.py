@@ -3,6 +3,7 @@
 import importlib.util
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Annotated
 
@@ -35,12 +36,15 @@ def chat(
     project: Annotated[Path, typer.Argument(exists=True, file_okay=False, resolve_path=True)],
     directory: Path = Path("plans"),
     timeout: int = typer.Option(300, min=1),
+    record: bool = typer.Option(False, "--record", help="Record terminal output locally."),
 ) -> None:
     """Talk to the organizer over a saved development cycle."""
     from codex_orchestrator.chat import run
+    from codex_orchestrator.terminal_recording import record_terminal
 
     try:
-        run(project, directory, timeout=timeout)
+        with record_terminal(directory) if record else nullcontext():
+            run(project, directory, timeout=timeout)
     except (OSError, ValueError, CodexError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc

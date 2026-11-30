@@ -1431,3 +1431,26 @@ This is local recovery, not a durable background supervisor. External/native wri
 children can escape application observation; process checks plus your confirmation complement
 rather than replace that boundary. No saved push permission is restored: each push needs your
 explicit approval of the displayed commit and destination. See [recovery acceptance checks](docs/recovery-testing.md).
+### Conversational terminal
+
+Open a project directly:
+
+```sh
+orchestrator chat /path/to/project --record
+```
+
+The organizer asks for the goal of a new project and restores the current cycle
+of an existing project. Say `continue` to run the existing planning and approval
+flow, then dispatch the approved tasks. During execution you can type
+`progress`, `usage`, or `pause` (pause future dispatch after the current task).
+After a blocked task requests input, use `answer TASK_ID YOUR_DECISION`, then
+`retry`. Use `feedback TASK_ID DESCRIPTION` for a scoped correction.
+The existing testing, review, commit and merge approval prompts still apply.
+Use `next` after completing a cycle or `:save` to leave.
+
+Common commands use local state. Ambiguous requests while idle can use a
+budgeted organizer turn, and its proposed state-changing actions require your
+confirmation. Worker questions currently use the saved blocked-run report and
+scoped feedback records. Tasks still run serially, and a blocked stage waits
+for a decision before dispatching its next task.
+
