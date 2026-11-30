@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "run_id": "fixture-passing",
+  "snapshot_digest": "fixture:working-notes",
+  "source": "fixture",
+  "expected_check_ids": ["save_creates_file", "file_contains_note", "reload_returns_note"],
+  "checks": [
+    {"id": "save_creates_file", "outcome": "passed"},
+    {"id": "file_contains_note", "outcome": "passed"},
+    {"id": "reload_returns_note", "outcome": "passed"}
+  ]
+}

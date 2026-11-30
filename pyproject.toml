@@ -19,6 +19,7 @@ web = ["streamlit>=1.67,<2"]
 
 [project.scripts]
 orchestrator = "codex_orchestrator.cli:app"
+testbridge = "testbridge.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
