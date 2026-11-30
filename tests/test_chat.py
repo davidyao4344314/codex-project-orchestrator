@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from typer.testing import CliRunner
 
 from codex_orchestrator.cli import app
@@ -17,3 +19,20 @@ def test_chat_saves_goal_and_resumes_without_model(tmp_path):
     assert second.exit_code == 0, second.output
     assert "Build notes" in second.output
     assert "intake" in second.output
+
+
+def test_chat_dispatches_one_worker_without_waiting(monkeypatch, tmp_path):
+    from codex_orchestrator import chat
+
+    monkeypatch.setattr(
+        chat.coordinator, "stage_schedule", lambda *_: SimpleNamespace(status="ready")
+    )
+    calls = []
+
+    def start(*args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(task_id="notes", agent_id="backend")
+
+    monkeypatch.setattr(chat.coordinator, "run_next", start)
+    assert chat.advance_one(tmp_path, "core", tmp_path) is None
+    assert len(calls) == 1

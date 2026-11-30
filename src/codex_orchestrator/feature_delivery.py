@@ -111,7 +111,13 @@ def feature_tests(state, path, stage, schedule):
 
 
 def deliver_feature(
-    source: Path, stage_id: str, base: str | None, *, retry=False, retry_review=False
+    source: Path,
+    stage_id: str,
+    base: str | None,
+    *,
+    retry=False,
+    retry_review=False,
+    advance=advance_tasks,
 ) -> None:
     cycle_manager.require_active(source)
     path = source.with_suffix(".design.json")
@@ -170,7 +176,9 @@ def deliver_feature(
     github_pr.preflight_branch(state, path, stage_id, git_service.git(project, "rev-parse", "HEAD"))
     if not (review := current_review(state, stage_id)) or not review.approved:
         review_stage(state, path, stage_id, "", approved=True)
-    schedule = advance_tasks(path, stage_id, project, retry=retry)
+    schedule = advance(path, stage_id, project, retry=retry)
+    if schedule is None:
+        return
     state = DesignSession.load(path)
     feature_tests(state, path, stage, schedule)
     if schedule.status != "accepted":
