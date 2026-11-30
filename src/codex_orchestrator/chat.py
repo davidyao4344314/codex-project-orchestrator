@@ -56,11 +56,21 @@ class OrganizerProposal(SessionData):
 
 
 def interpret(source: Path, message: str, timeout: int) -> OrganizerProposal:
+    from codex_orchestrator.context_files import sensitive_text
     from codex_orchestrator.planning_context import planning_prompt
 
+    if sensitive_text(message):
+        raise ValueError("Remove recognizable credentials from the message.")
     session = PlanningSession.load(source)
     snapshot = recovery.inspect_project(source)
-    data = {"message": message[:4000], "state": snapshot.status, "phase": snapshot.view}
+    _, history = find_history(source)
+    data = {
+        "message": message[:4000],
+        "goal": history.cycles[-1].goal,
+        "state": snapshot.status,
+        "phase": snapshot.view,
+        "task": snapshot.task_id,
+    }
     with managed_turn(
         source,
         Path(session.project),

@@ -1431,6 +1431,7 @@ This is local recovery, not a durable background supervisor. External/native wri
 children can escape application observation; process checks plus your confirmation complement
 rather than replace that boundary. No saved push permission is restored: each push needs your
 explicit approval of the displayed commit and destination. See [recovery acceptance checks](docs/recovery-testing.md).
+
 ### Conversational terminal
 
 Open a project directly:
@@ -1453,4 +1454,3 @@ budgeted organizer turn, and its proposed state-changing actions require your
 confirmation. Worker questions currently use the saved blocked-run report and
 scoped feedback records. Tasks still run serially, and a blocked stage waits
 for a decision before dispatching its next task.
-
