@@ -22,14 +22,32 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--image", required=True, help="Operator-approved immutable Docker image ID.")
     run.add_argument("--test", action="append", required=True, dest="tests")
     run.add_argument("--timeout", type=int, default=60)
+    run.add_argument(
+        "--check",
+        action="append",
+        default=[],
+        help="Map a stable check ID to a pytest node ID: ID=tests/file.py::test_name.",
+    )
     args = parser.parse_args(argv)
     try:
         if args.command == "run":
+            from testbridge.parser import normalize, validate_mapping
             from testbridge.runner import execute
 
-            result = execute(args.project, args.image, args.tests, args.timeout)
+            mapping = {}
+            for item in args.check:
+                key, separator, selector = item.partition("=")
+                if not separator or key in mapping or selector not in args.tests:
+                    raise ValueError(
+                        "Each --check must map a unique ID to an explicit --test selector."
+                    )
+                mapping[key] = selector
+            validate_mapping(mapping)
+            result = normalize(execute(args.project, args.image, args.tests, args.timeout), mapping)
             print(result.model_dump_json(indent=2))
-            return 0 if result.status == "exited" else 2
+            return (
+                0 if result.status == "passed" else 1 if result.status in {"failed", "error"} else 2
+            )
         with args.results.open("rb") as stream:
             raw = stream.read(MAX_INPUT_BYTES + 1)
         if len(raw) > MAX_INPUT_BYTES:

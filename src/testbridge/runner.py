@@ -1,5 +1,7 @@
 """Restricted Docker pytest execution. No fallback to host execution."""
 
+import base64
+import binascii
 import re
 import selectors
 import subprocess
@@ -15,7 +17,27 @@ from testbridge.contracts import Contract
 from testbridge.workspace import export_snapshot
 
 MAX_OUTPUT = 128 * 1024
+MAX_JUNIT_BYTES = 64 * 1024
+REPORT_MARKER = "\nTESTBRIDGE_JUNIT_V1:"
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+
+# The fixed wrapper runs only inside the restricted container. The report is
+# transported over the existing bounded pipe, never through a writable host mount.
+PYTEST_WRAPPER = """
+import base64, pathlib, subprocess, sys
+report = pathlib.Path('/tmp/testbridge-junit.xml')
+code = subprocess.call([
+    sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+    '--rootdir=/project', '-o', 'junit_family=xunit1',
+    '-o', 'xfail_strict=true', '--junitxml=' + str(report), '--', *sys.argv[1:]
+])
+if report.is_file():
+    with report.open('rb') as stream:
+        raw = stream.read(65537)
+    if len(raw) <= 65536:
+        print('\\nTESTBRIDGE_JUNIT_V1:' + base64.b64encode(raw).decode('ascii'), flush=True)
+sys.exit(code)
+"""
 
 
 class ExecutionResult(Contract):
@@ -29,6 +51,8 @@ class ExecutionResult(Contract):
     output: str = ""
     output_truncated: bool = False
     error: str = ""
+    junit_xml: str | None = None
+    selectors: list[str] = Field(default_factory=list)
 
 
 def validate_selectors(values: list[str]) -> None:
@@ -89,15 +113,25 @@ def docker_command(image: str, name: str, snapshot: Path, tests: list[str]) -> l
         "--entrypoint",
         "python",
         image,
-        "-m",
-        "pytest",
-        "-q",
-        "-p",
-        "no:cacheprovider",
-        "--rootdir=/project",
-        "--",
+        "-c",
+        PYTEST_WRAPPER,
         *tests,
     ]
+
+
+def extract_junit(output: str, truncated: bool) -> tuple[str, str | None]:
+    if REPORT_MARKER not in output:
+        return output, None
+    text, _, payload = output.rpartition(REPORT_MARKER)
+    if truncated or not payload.endswith("\n"):
+        return text, None
+    try:
+        raw = base64.b64decode(payload.strip(), validate=True)
+        if len(raw) > MAX_JUNIT_BYTES:
+            return text, None
+        return text, raw.decode("utf-8")
+    except (ValueError, UnicodeError, binascii.Error):
+        return text, None
 
 
 def run_bounded(command: list[str], timeout: int):
@@ -158,6 +192,7 @@ def execute(project: Path, image: str, tests: list[str], timeout: int = 60) -> E
                 )
                 if cleanup.returncode and b"No such container" not in cleanup.stderr:
                     raise RuntimeError("Container cleanup could not be confirmed.")
+            output, junit_xml = extract_junit(raw.decode("utf-8", errors="replace"), truncated)
             return ExecutionResult(
                 run_id=name,
                 snapshot_digest=digest,
@@ -167,8 +202,10 @@ def execute(project: Path, image: str, tests: list[str], timeout: int = 60) -> E
                 else ("infrastructure_error" if code in {125, 126, 127} else "exited"),
                 exit_code=code,
                 duration_ms=int((time.monotonic() - start) * 1000),
-                output=raw.decode("utf-8", errors="replace"),
+                output=output,
                 output_truncated=truncated,
+                junit_xml=junit_xml,
+                selectors=tests,
             )
     except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
         return ExecutionResult(
@@ -178,4 +215,5 @@ def execute(project: Path, image: str, tests: list[str], timeout: int = 60) -> E
             status="infrastructure_error",
             duration_ms=int((time.monotonic() - start) * 1000),
             error=str(exc),
+            selectors=tests,
         )

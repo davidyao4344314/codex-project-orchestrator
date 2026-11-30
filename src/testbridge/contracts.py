@@ -21,7 +21,7 @@ class Observations(Contract):
     schema_version: Literal[1] = 1
     run_id: str = Field(min_length=1)
     snapshot_digest: str = Field(min_length=1)
-    source: Literal["fixture", "recorded"]
+    source: Literal["fixture", "recorded", "execution"]
     expected_check_ids: list[str]
     checks: list[CheckResult]
 

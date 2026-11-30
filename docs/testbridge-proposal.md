@@ -5,9 +5,10 @@ Status: proposed for architecture review. First release: local Python CLI, isola
 Milestone 1 is implemented as the standalone `testbridge diagnose` command.
 It accepts labeled, recorded observations and generates a deterministic JSON
 report using predefined rules. See [the runnable examples](../examples/testbridge/README.md).
-Milestone 2 adds `testbridge run` with a tracked-file snapshot and a restricted
-Docker pytest runner. Its raw execution report precedes normalized per-test
-parsing. The history store remains proposed.
+Milestones 2 and 3 add `testbridge run` with a tracked-file snapshot, restricted
+Docker pytest runner, bounded JUnit transport, normalized test cases and
+explicit acceptance-check mappings for deterministic diagnosis. The history
+store remains proposed.
 
 ## 1. Where verification happens today
 

@@ -45,9 +45,35 @@ project and image. The container runs with a read-only snapshot, disabled networ
 resource limits and a bounded scratch directory. Docker access is required and
 there is no host execution fallback.
 
-The execution report contains the snapshot and image IDs, duration, raw exit
-code, bounded combined output and timeout/infrastructure status. For this
-milestone `exited` means the process returned, with its actual exit code recorded.
-The command returns 0 for an exited test process and 2 for timeout, infrastructure
-failure or invalid input. Per-test normalization, diagnostic integration and
-storage are subsequent milestones.
+## Milestone 3: structured results and diagnosis
+
+The runner transports bounded JUnit XML from inside the container. Python
+normalizes each testcase, including errors, skips, durations and tracebacks.
+Repeated records for the same test (for example a failed assertion and teardown
+error) retain their phases and count once using the most severe outcome.
+Expected failures count as skipped. Unexpected passes use pytest's strict xfail
+default, subject to explicit project-level overrides.
+
+The outer report contains a normalized status, counts, test records, diagnostics
+and the original execution evidence. The command returns 0 for a passing report,
+1 for failed tests or test errors, and 2 for incomplete results, timeout,
+infrastructure failure or invalid input. A zero process exit alone is insufficient.
+
+Try the deliberate notes reload defect with explicit acceptance-check mappings:
+
+```sh
+python -m testbridge run examples/testbridge/runner-fixture --image "$IMAGE" \
+  --test test_notes.py::test_save_creates_file \
+  --test test_notes.py::test_file_contains_note \
+  --test test_notes.py::test_reload_returns_note \
+  --check save_creates_file=test_notes.py::test_save_creates_file \
+  --check file_contains_note=test_notes.py::test_file_contains_note \
+  --check reload_returns_note=test_notes.py::test_reload_returns_note
+```
+
+Expect two passed checks, one failed check and a finding that recommends
+investigating `NotesStore.load`. The diagnosis uses the actual run rather than
+the recorded example fixture. The hypothesis and recommended next check remain
+separate from observed evidence. Project-controlled tests can influence their own
+JUnit report, so independent acceptance suites are still required for strong
+delivery verification. Persistent history is the next milestone.
