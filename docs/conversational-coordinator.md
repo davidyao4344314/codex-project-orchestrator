@@ -39,3 +39,14 @@ Each row is one independently reviewable commit. Run the named behavior check be
 ## End-to-end release check
 
 Use a disposable repository and a fake notes-CLI project. Ask for add/list commands, approve the plan, ask for usage while a worker runs, answer a storage-location question, restart the terminal, and request a wording correction. Verify only the affected task reruns. Review the final test page and approve delivery to a temporary local Git remote. Record model calls, observed tokens and elapsed time by phase. Run the project's pytest and Ruff checks after integrating all five commits.
+
+## Future enhancement: terminal agent board and Codex session links
+
+After the requirements and technical design are approved, show each agent's
+assigned tasks, status and current model in the terminal. When a worker's actual
+Codex thread ID is available, offer a link or open-chat action for that exact
+session, including resumed sessions. Verify native chat opening on supported
+platforms. Provide a separate link to the saved context package and execution
+evidence so users can inspect the precise input supplied by the orchestrator.
+Keep attempts and previous threads accessible from cycle history. This is
+deferred until the current TestBridge milestones are complete.
