@@ -139,6 +139,9 @@ WORKER_INSTRUCTIONS = (
     "Keep human checks for the user. Only report completed if all required checks passed "
     "with no blockers. "
     "Otherwise report blocked/failed. Give a short factual handoff with relevant interfaces, "
+    "If a material decision requires the user's input, stop before dependent edits and "
+    "report blocked with a concise blocker beginning USER QUESTION: followed by the "
+    "question and why the answer matters. "
     "changes and caveats; no transcript or repeated logs.\n"
 )
 

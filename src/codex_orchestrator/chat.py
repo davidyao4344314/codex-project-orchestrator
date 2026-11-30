@@ -98,7 +98,18 @@ def show_blockers(path, run):
 
 
 def record_answer(source: Path, text: str):
-    _, task_id, note = text.split(maxsplit=2)
+    parts = text.split(maxsplit=2)
+    if len(parts) != 3:
+        raise ValueError("Use answer TASK_ID YOUR_DECISION or feedback TASK_ID DESCRIPTION.")
+    command, task_id, note = parts
+    if command.casefold() == "answer":
+        path = source.with_suffix(".design.json")
+        state = DesignSession.load(path)
+        run = latest_runs(path, len(state.revisions)).get(task_id)
+        if not run or run.status != "blocked":
+            raise ValueError("That task has no current blocked run.")
+        if cycle_feedback.needs_retry(state, path, task_id, run):
+            raise ValueError("An answer is already saved for this run. Say retry to continue.")
     return cycle_feedback.improve(source, task_id, note)
 
 
