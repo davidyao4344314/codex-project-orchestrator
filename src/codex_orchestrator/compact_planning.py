@@ -15,7 +15,11 @@ from codex_orchestrator.design_validation import (
     validate_design,
 )
 from codex_orchestrator.models import Text
-from codex_orchestrator.planning_context import FOCUSED_EXPLORATION, planning_prompt, repository_map
+from codex_orchestrator.planning_context import (
+    FOCUSED_EXPLORATION,
+    planning_prompt,
+    repository_context,
+)
 from codex_orchestrator.session import DraftPlan, Revision, ScopedTask, SessionData
 from codex_orchestrator.session_manager import managed_turn
 
@@ -120,7 +124,7 @@ def generate_compact_plan(session, path):
         "brief": brief.model_dump(),
         "previous_plan": session.revisions[-1].plan.model_dump() if session.revisions else None,
         "previous_cycle_context": session.previous_cycle_context,
-        "repository_map": repository_map(
+        "repository_map": repository_context(
             Path(session.project), " ".join([brief.goal, *brief.requirements])
         ),
     }

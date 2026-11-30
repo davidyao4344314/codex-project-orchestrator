@@ -9,6 +9,7 @@ from codex_orchestrator.planning_context import (
     MAX_MAP_FILES,
     MAX_PROMPT_BYTES,
     planning_prompt,
+    repository_context,
     repository_map,
 )
 from codex_orchestrator.scope_outline import is_outline, outline_plan
@@ -66,6 +67,16 @@ def test_repository_map_fails_on_unreadable_root(tmp_path, monkeypatch):
     monkeypatch.setattr("codex_orchestrator.planning_context.os.scandir", denied)
     with pytest.raises(CodexError, match="Restore project read access"):
         repository_map(tmp_path, "Build")
+
+
+def test_context_includes_bounded_relevant_text(tmp_path):
+    (tmp_path / "router.py").write_text("def route():\n    pass\n")
+    (tmp_path / ".env").write_text("SECRET=x")
+    (tmp_path / "router_credentials.py").write_text("sk-" + "x" * 30)
+    result = repository_context(tmp_path, "router")
+    assert result["excerpts"]["router.py"]["content"].startswith("def route")
+    assert ".env" not in result["excerpts"]
+    assert "router_credentials.py" not in result["excerpts"]
 
 
 def test_outline_uses_no_second_model_and_keeps_scope(tmp_path, monkeypatch):

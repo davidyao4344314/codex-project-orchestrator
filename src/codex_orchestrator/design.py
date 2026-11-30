@@ -21,7 +21,11 @@ from codex_orchestrator.design_validation import (
 )
 from codex_orchestrator.interactive import READ_ONLY, ask, model_label
 from codex_orchestrator.model_allocation import revision_models
-from codex_orchestrator.planning_context import FOCUSED_EXPLORATION, planning_prompt, repository_map
+from codex_orchestrator.planning_context import (
+    FOCUSED_EXPLORATION,
+    planning_prompt,
+    repository_context,
+)
 from codex_orchestrator.session import Answer, PlanningSession
 from codex_orchestrator.session_manager import digest, managed_turn
 from codex_orchestrator.setup import ensure_codex
@@ -223,7 +227,7 @@ def generate_design(state: DesignSession, output: Path, timeout: int) -> None:
         "validation_feedback": state.validation_feedback,
         "clarifications": [answer.model_dump() for answer in state.answers],
         "previous_design": (state.revisions[-1].design.model_dump() if state.revisions else None),
-        "repository_map": repository_map(
+        "repository_map": repository_context(
             Path(state.project),
             " ".join([state.source.brief.goal, *state.source.brief.requirements]),
         ),
