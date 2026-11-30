@@ -36,3 +36,24 @@ def test_chat_dispatches_one_worker_without_waiting(monkeypatch, tmp_path):
     monkeypatch.setattr(chat.coordinator, "run_next", start)
     assert chat.advance_one(tmp_path, "core", tmp_path) is None
     assert len(calls) == 1
+
+
+def test_chat_proposal_requires_confirmation(monkeypatch, tmp_path):
+    from codex_orchestrator import chat
+
+    project = tmp_path / "project"
+    project.mkdir()
+    calls = []
+    monkeypatch.setattr(
+        chat,
+        "interpret",
+        lambda *_: chat.OrganizerProposal(action="continue", reply="Ready to plan."),
+    )
+    monkeypatch.setattr(chat, "continue_cycle", lambda *_args, **_kwargs: calls.append(True))
+    result = CliRunner().invoke(
+        app,
+        ["chat", str(project), "--directory", str(tmp_path / "plans")],
+        input="Build notes\nLet's work on this\nn\n:save\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert not calls
