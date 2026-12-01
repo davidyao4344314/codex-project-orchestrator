@@ -1,7 +1,5 @@
 """Conversational terminal over existing cycle checkpoints."""
 
-import select
-import sys
 from pathlib import Path
 from typing import Literal
 
@@ -14,6 +12,7 @@ from codex_orchestrator import (
     execution,
     recovery,
     stage_branches,
+    terminal_board,
     token_budget,
     usage_report,
 )
@@ -21,9 +20,10 @@ from codex_orchestrator.codex import CodexError, codex_response, worker_model_su
 from codex_orchestrator.cycle_store import find_history, histories
 from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.feature_delivery import deliver_feature
-from codex_orchestrator.run_store import latest_runs, run_directory
+from codex_orchestrator.run_store import Run, latest_runs, run_directory
 from codex_orchestrator.session import PlanningSession, SessionData
 from codex_orchestrator.session_manager import managed_turn
+from codex_orchestrator.terminal_input import active_input
 from codex_orchestrator.worker_models import WorkerResult
 
 
@@ -48,6 +48,46 @@ def show_progress(source: Path) -> None:
             run = latest_runs(path, len(design.revisions)).get(state.task_id)
             if run:
                 show_blockers(path, run)
+
+
+def show_board(source: Path, *, quiet: bool = False) -> None:
+    try:
+        board = terminal_board.load_board(source.with_suffix(".design.json"))
+    except (OSError, ValueError, CodexError) as exc:
+        typer.echo(f"Organizer: Agent board unavailable — {exc}")
+        return
+    if board is None:
+        if not quiet:
+            typer.echo("Organizer: The agent board appears after plan approval.")
+        return
+    typer.echo(f"\nAgent board · approved design revision {board.revision}")
+    for row in board.rows:
+        typer.echo(
+            f"  {row.task_id} · {row.agent_name} · {row.status.replace('_', ' ')}"
+            f" · {row.title} [{row.stage_title}]"
+        )
+        if row.dependencies:
+            typer.echo("    Depends on: " + ", ".join(row.dependencies))
+        label = "Requested" if row.run_id else "Planned"
+        typer.echo(
+            f"    {label} model: {row.requested_model or 'Codex default'}"
+            f" · effort: {row.requested_effort or 'Codex configuration'}"
+        )
+        if row.run_id:
+            typer.echo(
+                f"    Reported model: {row.reported_model or 'unconfirmed'}"
+                f" · effort: {row.reported_effort or 'unconfirmed'} · attempt {row.run_id}"
+            )
+
+
+def active_run_file(source: Path) -> Path | None:
+    path = source.with_suffix(".design.json")
+    if path.exists():
+        state = DesignSession.load(path)
+        for run in latest_runs(path, len(state.revisions)).values():
+            if run.status in {"starting", "running"}:
+                return run_directory(path) / run.id / "run.json"
+    return None
 
 
 class OrganizerProposal(SessionData):
@@ -140,16 +180,6 @@ def advance_one(path, stage_id, project, *, retry=False):
             raise ValueError(schedule.reason or f"Stage is {schedule.status}.")
 
 
-def active_input():
-    """Poll terminal input while a worker runs. All prompts have one reader."""
-    if not sys.stdin.isatty():
-        return typer.prompt("You")
-    if select.select([sys.stdin], [], [], 0.5)[0]:
-        line = sys.stdin.readline()
-        return line.strip() if line else ":save"
-    return None
-
-
 def continue_cycle(source, timeout, *, retry=False):
     from codex_orchestrator import cycle_cli
     from codex_orchestrator.cycle_navigation import merge_stage
@@ -161,6 +191,7 @@ def continue_cycle(source, timeout, *, retry=False):
         snapshot = recovery.inspect_project(source)
         if snapshot.view in {"Requirements", "Technical design"}:
             return False
+        show_board(source, quiet=True)
     if snapshot.status == "complete":
         cycle_cli.finish(source, changes=None, feedback=None)
         return False
@@ -181,20 +212,26 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
     _, history = find_history(source)
     typer.echo(f"Organizer: Goal — {history.cycles[-1].goal}")
     show_progress(source)
-    typer.echo("Ask for progress, token usage, or say continue. Type :save to exit.")
+    show_board(source, quiet=True)
+    typer.echo("Type board, ask for progress or usage, or say continue. Type :save to exit.")
     advancing = False
+    observed_run = None
     while True:
         busy = execution.is_busy(project)
-        if advancing and not busy:
+        if (advancing or observed_run) and not busy:
+            continue_after = advancing
             advancing = False
             try:
                 path = source.with_suffix(".design.json")
-                state = DesignSession.load(path)
-                finished = max(
-                    latest_runs(path, len(state.revisions)).values(),
-                    key=lambda run: run.created_at,
-                    default=None,
-                )
+                if observed_run:
+                    finished = Run.load(observed_run)
+                else:
+                    state = DesignSession.load(path)
+                    finished = max(
+                        latest_runs(path, len(state.revisions)).values(),
+                        key=lambda run: run.created_at,
+                        default=None,
+                    )
                 if finished:
                     typer.echo(f"Organizer: {finished.task_id} — {finished.status}")
                     typer.echo(
@@ -203,14 +240,29 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
                     show_blockers(path, finished)
                     if finished.status != "completed":
                         continue
-                advancing = continue_cycle(source, timeout)
+                if continue_after:
+                    advancing = continue_cycle(source, timeout)
             except (OSError, ValueError, CodexError, typer.Exit) as exc:
                 typer.echo(f"Organizer: {exc}. Progress saved.")
+            finally:
+                observed_run = None
             continue
-        raw = active_input() if busy else typer.prompt("You")
+        if busy:
+            observed_run = active_run_file(source) or observed_run
+            raw = active_input(project, observed_run)
+        else:
+            raw = typer.prompt("You")
         if raw is None:
             continue
         message = raw.strip().casefold()
+        if message.split()[:1] == ["board"]:
+            if message == "board":
+                show_board(source)
+            else:
+                typer.echo("Organizer: Use board to see all assignments in the approved plan.")
+            continue
+        if busy:
+            busy = execution.is_busy(project)
         known = {
             ":save",
             "exit",

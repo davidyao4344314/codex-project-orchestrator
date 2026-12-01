@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "typer>=0.12,<1",
     "pydantic>=2.7,<3",
+    "prompt-toolkit>=3.0.50,<4",
 ]
 
 [project.optional-dependencies]

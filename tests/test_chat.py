@@ -7,7 +7,13 @@ from typer.testing import CliRunner
 from codex_orchestrator.cli import app
 
 
-def test_chat_saves_goal_and_resumes_without_model(tmp_path):
+def test_chat_saves_goal_and_resumes_without_model(tmp_path, monkeypatch):
+    from codex_orchestrator import chat
+
+    def unexpected_model(*args):
+        raise AssertionError(f"Unexpected model request: {args}")
+
+    monkeypatch.setattr(chat, "interpret", unexpected_model)
     project = tmp_path / "project"
     project.mkdir()
     directory = tmp_path / "plans"
@@ -17,10 +23,11 @@ def test_chat_saves_goal_and_resumes_without_model(tmp_path):
     assert first.exit_code == 0, first.output
     assert "Build notes" in first.output
     assert "Cycle usage" in first.output
-    second = runner.invoke(app, args, input="status\n:save\n")
+    second = runner.invoke(app, args, input="status\nboard\n:save\n")
     assert second.exit_code == 0, second.output
     assert "Build notes" in second.output
     assert "intake" in second.output
+    assert "appears after plan approval" in second.output
 
 
 def test_chat_dispatches_one_worker_without_waiting(monkeypatch, tmp_path):
