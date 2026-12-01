@@ -232,6 +232,7 @@ def _preview(path: Path, stage_id: str, selected: list[str] | None = None) -> Gi
         raise ValueError("Select changed files owned by this accepted stage.")
     observed = {}
     for name in paths:
+        sensitive_data.check_text(name, "file path")
         file = project / name
         if Path(name).is_absolute() or ".." in Path(name).parts or is_private_path(file):
             raise ValueError("Private or outside-project paths cannot be published here.")
@@ -343,9 +344,12 @@ def _commit(
     expected_tree = git(project, "write-tree")
     if reviewed.paths:
         git(project, "add", "--", *reviewed.paths)
+        staged = set(git(project, "diff", "--cached", "--name-only", "-z").split("\0"))
+        if staged - {"", *reviewed.paths}:
+            raise ValueError("The index contains changes outside the approved files.")
         sensitive_data.check_index(project, reviewed.paths, git)
         expected_tree = git(project, "write-tree")
-        git(project, "commit", "-m", message.strip(), "--only", "--", *reviewed.paths)
+        git(project, "commit", "-m", message.strip())
     elif final_feedback:
         git(project, "commit", "--allow-empty", "-m", message)
     if git(project, "rev-parse", "HEAD^{tree}") != expected_tree:
