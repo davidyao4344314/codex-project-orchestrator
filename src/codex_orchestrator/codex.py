@@ -75,8 +75,10 @@ def worker_reported_settings(folder: Path) -> tuple[str | None, str | None]:
     return _reported_settings(_worker_diagnostics(folder))
 
 
-def worker_model_summary(model: str | None, folder: Path) -> str:
-    return model_summary(model, _worker_diagnostics(folder))
+def worker_model_summary(
+    model: str | None, folder: Path, requested_effort: str | None = None
+) -> str:
+    return model_summary(model, _worker_diagnostics(folder), requested_effort)
 
 
 def codex_candidates() -> list[Path]:

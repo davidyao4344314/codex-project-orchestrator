@@ -689,7 +689,7 @@ def deliver(
                     time.sleep(0.5)
             finished = Run.load(folder / "run.json")
             typer.echo(f"Run status: {finished.status}")
-            typer.echo(worker_model_summary(finished.model, folder))
+            typer.echo(worker_model_summary(finished.model, folder, finished.requested_effort))
             if finished.thread_id:
                 typer.echo(f"Session ID: {finished.thread_id}")
             if finished.token_usage:

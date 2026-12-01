@@ -83,7 +83,7 @@ current Sol and Astra IDs (`gpt-6.2-sol` and `gpt-6.2-astra`).
 | --- | --- | --- |
 | Requirements and organizer | Sol | Low |
 | Planning and architecture | Astra | Medium |
-| Architecture with a complex planned task | Astra | High |
+| Architecture with a complex planned task or scope-changing clarification | Astra | High |
 | Implementation | Sol | Medium for routine, high for moderate or complex |
 | Stage review | Sol | High |
 | Explicit whole-codebase review | Sol | Ultra |

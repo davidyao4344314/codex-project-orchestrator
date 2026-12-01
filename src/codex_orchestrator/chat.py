@@ -272,7 +272,11 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
                 if finished:
                     typer.echo(f"Organizer: {finished.task_id} — {finished.status}")
                     typer.echo(
-                        worker_model_summary(finished.model, run_directory(path) / finished.id)
+                        worker_model_summary(
+                            finished.model,
+                            run_directory(path) / finished.id,
+                            finished.requested_effort,
+                        )
                     )
                     show_blockers(path, finished)
                     if finished.status != "completed":

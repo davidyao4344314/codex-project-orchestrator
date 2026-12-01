@@ -53,7 +53,11 @@ def advance_tasks(path, stage_id, project, *, retry=False):
                 raise
             finished = Run.load(run_directory(path) / run.id / "run.json")
             typer.echo(f"{finished.task_id}: {finished.status}")
-            typer.echo(worker_model_summary(finished.model, run_directory(path) / run.id))
+            typer.echo(
+                worker_model_summary(
+                    finished.model, run_directory(path) / run.id, finished.requested_effort
+                )
+            )
             if finished.agent_commit:
                 typer.echo("  Audited agent changes integrated into the stage branch.")
             if finished.status != "completed":

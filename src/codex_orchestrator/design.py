@@ -291,7 +291,14 @@ def _generate_design(state, output, timeout, data, turn):
     effort = effort_for(
         "architect",
         state.architect_model,
-        complex_task=any(task.difficulty == "complex" for task in state.source.plan.tasks),
+        complex_task=(
+            state.requires_requirement_change
+            or any(task.difficulty == "complex" for task in state.source.plan.tasks)
+            or (
+                bool(state.revisions)
+                and any(task.difficulty == "complex" for task in state.revisions[-1].design.tasks)
+            )
+        ),
     )
     reply = codex_response(
         Path(state.project),
