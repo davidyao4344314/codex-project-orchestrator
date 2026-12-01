@@ -13,7 +13,9 @@ PRIVATE_PARTS = {".git", ".codex", ".ssh", ".aws", ".venv", "node_modules", "pla
 PRIVATE_NAMES = {"auth.json", "credentials.json", "secrets.json", "secrets.toml"}
 
 
-def export_snapshot(project: Path, destination: Path) -> str:
+def export_snapshot(
+    project: Path, destination: Path, *, include_paths: list[str] | None = None
+) -> str:
     root = project.resolve(strict=True)
     tracked = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z"],
@@ -21,7 +23,9 @@ def export_snapshot(project: Path, destination: Path) -> str:
         capture_output=True,
         timeout=10,
     ).stdout
-    names = sorted(set(os.fsdecode(name) for name in tracked.split(b"\0") if name))
+    tracked_names = {os.fsdecode(name) for name in tracked.split(b"\0") if name}
+    explicit = set(include_paths or [])
+    names = sorted(tracked_names | explicit)
     if len(names) > MAX_FILES:
         raise ValueError("Project exceeds the snapshot file limit.")
     digest = hashlib.sha256()
@@ -37,8 +41,19 @@ def export_snapshot(project: Path, destination: Path) -> str:
             or relative.name.lower().startswith(".env")
             or relative.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}
         ):
+            if name in explicit:
+                raise ValueError(
+                    f"Explicit snapshot path is private or outside the project: {name}"
+                )
             continue
         source = root / relative
+        if (
+            name in explicit
+            and name not in tracked_names
+            and not source.exists()
+            and not source.is_symlink()
+        ):
+            continue
         if source.resolve() != source or not source.is_file():
             raise ValueError(
                 f"Tracked path is missing or is not a regular, non-symlink file: {name}"

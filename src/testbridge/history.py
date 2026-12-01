@@ -60,6 +60,8 @@ def run(
     *,
     request_id: str | None = None,
     previous_run_id: str | None = None,
+    include_paths: list[str] | None = None,
+    expected_digest: str | None = None,
 ) -> ExecutionReport:
     validate_execution(image, selectors, timeout)
     validate_mapping(mapping)
@@ -69,7 +71,9 @@ def run(
         raise ValueError("Request ID must contain 1–200 characters.")
     with TemporaryDirectory(prefix="testbridge-") as temporary:
         snapshot = Path(temporary) / "snapshot"
-        digest = export_snapshot(project, snapshot)
+        digest = export_snapshot(project, snapshot, include_paths=include_paths)
+        if expected_digest is not None and digest != expected_digest:
+            raise ValueError("Candidate snapshot changed before independent execution.")
         payload = {
             "snapshot": digest,
             "image": image,
@@ -78,6 +82,8 @@ def run(
             "mapping": mapping,
             "previous_run_id": previous_run_id,
         }
+        if include_paths:
+            payload["include_paths"] = sorted(set(include_paths))
         fingerprint = hashlib.sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
