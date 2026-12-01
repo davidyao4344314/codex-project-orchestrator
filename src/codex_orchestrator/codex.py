@@ -27,6 +27,14 @@ class CodexError(RuntimeError):
     """An actionable error from the optional Codex planner."""
 
 
+def _reported_settings(diagnostics: str) -> tuple[str | None, str | None]:
+    def reported(header: str) -> str | None:
+        match = re.search(rf"(?m)^{header}:[ \t]*(\S+)", diagnostics)
+        return match.group(1) if match else None
+
+    return reported("model"), reported("reasoning effort")
+
+
 def model_summary(model: str | None, diagnostics: str = "") -> str:
     """Describe reported settings, falling back to explicitly labeled local configuration."""
     try:
@@ -35,10 +43,9 @@ def model_summary(model: str | None, diagnostics: str = "") -> str:
     except (OSError, UnicodeError, ValueError):
         config = {}
 
-    def setting(header, requested, key):
-        match = re.search(rf"(?m)^{header}:[ \t]*(\S+)", diagnostics)
-        if match:
-            return f"{match.group(1)} (reported)"
+    def setting(reported, requested, key):
+        if reported:
+            return f"{reported} (reported)"
         if requested:
             return f"{requested} (requested)"
         configured = config.get(key)
@@ -46,19 +53,28 @@ def model_summary(model: str | None, diagnostics: str = "") -> str:
             return f"{configured} (local config, unconfirmed)"
         return "unreported"
 
+    reported_model, reported_effort = _reported_settings(diagnostics)
     return (
-        f"Model: {setting('model', model, 'model')} | "
-        f"Reasoning effort: {setting('reasoning effort', None, 'model_reasoning_effort')}"
+        f"Model: {setting(reported_model, model, 'model')} | "
+        f"Reasoning effort: {setting(reported_effort, None, 'model_reasoning_effort')}"
     )
 
 
-def worker_model_summary(model: str | None, folder: Path) -> str:
+def _worker_diagnostics(folder: Path) -> str:
     try:
         with (folder / "stderr.log").open(encoding="utf-8", errors="replace") as stream:
-            diagnostics = stream.read(8192)
+            return stream.read(8192)
     except OSError:
-        diagnostics = ""
-    return model_summary(model, diagnostics)
+        return ""
+
+
+def worker_reported_settings(folder: Path) -> tuple[str | None, str | None]:
+    """Return recorded CLI model and effort headers, if available for this attempt."""
+    return _reported_settings(_worker_diagnostics(folder))
+
+
+def worker_model_summary(model: str | None, folder: Path) -> str:
+    return model_summary(model, _worker_diagnostics(folder))
 
 
 def codex_candidates() -> list[Path]:

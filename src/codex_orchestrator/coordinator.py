@@ -62,13 +62,11 @@ def _current(path: Path) -> DesignSession:
     return state
 
 
-def stage_schedule(path: Path, stage_id: str) -> StageSchedule:
-    """Read-only: observing progress never starts, retries, or verifies a run."""
-    state = _current(path)
+def scheduled_tasks(
+    state: DesignSession, path: Path, latest: dict[str, Run], *, stage_id: str | None = None
+) -> list[ScheduledTask]:
+    """Project task states from eligible latest runs without checking dispatch gates."""
     design = state.revisions[-1].design
-    if stage_id not in {s.id for s in design.stages}:
-        raise ValueError("Unknown delivery stage.")
-    latest = stage_branches.valid_runs(state, path, latest_runs(path, len(state.revisions)))
     from codex_orchestrator.cycle_feedback import needs_retry
 
     verified = {
@@ -79,7 +77,7 @@ def stage_schedule(path: Path, stage_id: str) -> StageSchedule:
     graph = task_graph(design)
     tasks = []
     for task in design.tasks:
-        if task.stage_id != stage_id:
+        if stage_id is not None and task.stage_id != stage_id:
             continue
         run = latest.get(task.id)
         if run and run.status in {"starting", "running"}:
@@ -102,6 +100,17 @@ def stage_schedule(path: Path, stage_id: str) -> StageSchedule:
                 run_id=run.id if run else None,
             )
         )
+    return tasks
+
+
+def stage_schedule(path: Path, stage_id: str) -> StageSchedule:
+    """Read-only: observing progress never starts, retries, or verifies a run."""
+    state = _current(path)
+    design = state.revisions[-1].design
+    if stage_id not in {s.id for s in design.stages}:
+        raise ValueError("Unknown delivery stage.")
+    latest = stage_branches.valid_runs(state, path, latest_runs(path, len(state.revisions)))
+    tasks = scheduled_tasks(state, path, latest, stage_id=stage_id)
 
     def result(status, reason=None):
         return StageSchedule(stage_id=stage_id, status=status, reason=reason, tasks=tasks)
@@ -126,6 +135,8 @@ def stage_schedule(path: Path, stage_id: str) -> StageSchedule:
     except ValueError as exc:
         return result("blocked", str(exc))
     if any(t.status in {"failed", "stopped", "blocked"} for t in tasks):
+        from codex_orchestrator.cycle_feedback import needs_retry
+
         if any(needs_retry(state, path, t.id, latest.get(t.id)) for t in tasks):
             return result("blocked", "Targeted user feedback is pending; retry the selected task.")
         return result(
