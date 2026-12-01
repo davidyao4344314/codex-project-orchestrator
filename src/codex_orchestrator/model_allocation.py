@@ -11,6 +11,12 @@ DIFFICULTY = {"routine": 0, "moderate": 1, "complex": 2}
 
 def automatic_models(design: TechnicalDesign, policy: ModelPolicy):
     """Pick a model for each task; keep each agent's strongest model as its default."""
+    if policy.responsibility_defaults:
+        return (
+            {agent.id: policy.standard for agent in design.agents},
+            {task.id: policy.standard for task in design.tasks},
+            "Default implementation policy: Sol; effort follows task difficulty.",
+        )
     agents, tasks, reasons = {}, {}, []
     for agent in design.agents:
         assignments = [t for t in design.tasks if t.agent_id == agent.id]

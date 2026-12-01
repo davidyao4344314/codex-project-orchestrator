@@ -180,7 +180,7 @@ def run_review(
             )
             reviewer_model = (
                 state.model_policy.strong_reasoning
-                if complex_stage
+                if complex_stage and not state.model_policy.responsibility_defaults
                 else state.model_policy.standard
             )
         current = git._preview(path, reviewed.stage_id, reviewed.paths)

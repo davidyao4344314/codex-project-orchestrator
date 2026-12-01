@@ -57,6 +57,16 @@ class ModelPolicy(SessionData):
     routine: Text | None
     standard: Text | None
     strong_reasoning: Text | None
+    responsibility_defaults: bool = False
+
+
+def default_model_policy() -> ModelPolicy:
+    return ModelPolicy(
+        routine="gpt-6.2-sol",
+        standard="gpt-6.2-sol",
+        strong_reasoning="gpt-6.2-astra",
+        responsibility_defaults=True,
+    )
 
 
 class Brief(SessionData):

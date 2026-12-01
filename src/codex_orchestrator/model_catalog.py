@@ -167,6 +167,13 @@ def suggested_policy(offers: list[ModelOffer]) -> ModelPolicy:
     def choose(*preferences):
         return next((families[f][1] for f in preferences if f in families), None)
 
+    if "sol" in families and "astra" in families:
+        return ModelPolicy(
+            routine=choose("sol"),
+            standard=choose("sol"),
+            strong_reasoning=choose("astra"),
+            responsibility_defaults=True,
+        )
     return ModelPolicy(
         routine=choose("luna", "terra", "sol", "astra"),
         standard=choose("sol", "terra", "astra"),
@@ -184,6 +191,7 @@ def selected_policy(offers, *, routine=None, standard=None, strong=None):
     ):
         if selected is None:
             continue
+        defaults.responsibility_defaults = False
         if selected.casefold() == "default":
             setattr(defaults, field, None)
         elif selected in ids:

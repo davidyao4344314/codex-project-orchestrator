@@ -193,20 +193,17 @@ def test_choose_models_change_during_intake_and_preserve_revision_source(
     result = runner.invoke(
         app,
         ["plan", str(tmp_path), "--interactive", "-o", str(path)],
-        input=(
-            "Edit notes\nfirst-intake\nfirst-planner\n:models\n"
-            "second-intake\nsecond-planner\nMembers\napprove\n"
-        ),
+        input=("Edit notes\n:models\nsecond-intake\nsecond-planner\nMembers\napprove\n"),
     )
     assert result.exit_code == 0, result.output
-    assert "Question model: first-intake" in result.output
+    assert "Question model: gpt-6.2-sol" in result.output
     assert "Plan model: second-planner" in result.output
     session = PlanningSession.load(path)
     assert session.models_configured
     assert session.intake_model == "second-intake"
     assert session.planning_model == "second-planner"
     assert [source.requested_model for source in session.response_sources] == [
-        "first-intake",
+        "gpt-6.2-sol",
         "second-intake",
         "second-planner",
     ]

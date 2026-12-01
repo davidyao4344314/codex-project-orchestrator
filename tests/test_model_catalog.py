@@ -23,14 +23,19 @@ def offers():
 
 def test_model_policy_uses_exact_visible_catalog_ids():
     policy = model_catalog.suggested_policy(offers())
-    assert policy.routine == "gpt-6-luna"
+    assert policy.routine == "gpt-6.2-sol"
     assert policy.standard == "gpt-6.2-sol"
     assert policy.strong_reasoning == "gpt-6.2-astra"
     assert model_catalog.selected_policy(offers(), routine="default").routine is None
     with pytest.raises(ValueError, match="not in the Codex model catalog"):
         model_catalog.selected_policy(offers(), routine="gpt 6.2 sol")
     unknown = model_catalog.suggested_policy([model_catalog.ModelOffer("custom", "Unknown")])
-    assert unknown.model_dump() == {"routine": None, "standard": None, "strong_reasoning": None}
+    assert unknown.model_dump() == {
+        "routine": None,
+        "standard": None,
+        "strong_reasoning": None,
+        "responsibility_defaults": False,
+    }
 
 
 def test_app_server_model_list_protocol_uses_no_inference(tmp_path, monkeypatch):
@@ -68,7 +73,7 @@ def test_palette_configuration_requires_confirmation_and_show_is_local(
     accepted = runner.invoke(app, args, input="y\n")
     assert accepted.exit_code == 0, accepted.output
     state = PlanningSession.load(source)
-    assert state.intake_model == "gpt-6-luna" and state.planning_model == "gpt-6.2-sol"
+    assert state.intake_model == "gpt-6.2-sol" and state.planning_model == "gpt-6.2-astra"
     assert state.revisions == original.revisions and state.approved_revision == 1
     monkeypatch.setattr(model_catalog, "discover_models", lambda _: pytest.fail("Unexpected call"))
     result = runner.invoke(app, [*args, "--show"])

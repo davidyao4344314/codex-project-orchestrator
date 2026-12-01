@@ -99,6 +99,10 @@ def create_session(
     project = project.expanduser().resolve()
     if not project.is_dir():
         raise ValueError("Choose an existing project directory.")
+    if model_policy is None:
+        from codex_orchestrator.session import default_model_policy
+
+        model_policy = default_model_policy()
     session = PlanningSession(
         project=str(project),
         project_name=name,
@@ -107,7 +111,11 @@ def create_session(
         else (model_policy.routine if model_policy else None),
         planning_model=planning_model
         if planning_model is not None
-        else (model_policy.standard if model_policy else None),
+        else (
+            model_policy.strong_reasoning
+            if model_policy and model_policy.responsibility_defaults
+            else (model_policy.standard if model_policy else None)
+        ),
         timeout=timeout,
         previous_cycle_context=previous_cycle_context,
         planning_route=route,

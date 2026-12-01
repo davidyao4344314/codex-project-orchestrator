@@ -392,7 +392,9 @@ def models(
             state.require_current(source)
             state.model_policy = policy
             state.intake_model = policy.routine
-            state.planning_model = policy.standard
+            state.planning_model = (
+                policy.strong_reasoning if policy.responsibility_defaults else policy.standard
+            )
             state.models_configured = True
             state.save(source)
         typer.echo(
