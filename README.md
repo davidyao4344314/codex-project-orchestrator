@@ -12,7 +12,7 @@ workflow state, scheduling, validation and Git operations.
 
 | Capability | Current behavior |
 | --- | --- |
-| Conversational terminal | Ask for a goal, resume an existing cycle, interpret ambiguous requests while idle, and display progress or usage during worker execution. |
+| Conversational terminal | Ask for a goal, resume an existing cycle, inspect the agent board and saved attempts, and display progress or usage during worker execution. |
 | Requirements and architecture | Collect requirements, generate a technical design, define task ownership, dependencies, context, acceptance criteria and stage boundaries. |
 | Agent and model allocation | Assign workstreams and models using an approved model palette and task difficulty. Support explicit model choices. |
 | Context management | Supply bounded repository context, reuse eligible Codex sessions and compact repeated inputs. Stop stalled architect clarifications and limit drafting attempts. |
@@ -49,12 +49,18 @@ separate test project:
 
 ```sh
 source .venv/bin/activate
+python -m pip install -e .
 orchestrator chat /path/to/test-project --record
 ```
 
-Say `continue` to start or resume the workflow. During a worker run, type
-`progress`, `usage`, or `pause`. The existing `orchestrator cycle start --record`
-menu remains available for detailed control.
+Say `continue` to start or resume the workflow. Once you approve the design,
+the board shows assigned tasks and their state. During a worker run, type
+`board`, `progress`, `usage`, or `pause`. The existing
+`orchestrator cycle start --record` menu remains available for detailed control.
+
+Use `history TASK` to find saved attempts, then use `chat TASK RUN_ID`,
+`context TASK RUN_ID`, or `output TASK RUN_ID` to inspect one. See the
+[terminal board guide](docs/conversational-coordinator.md#terminal-agent-board-and-codex-session-links).
 
 ### Current limitations
 
@@ -1561,12 +1567,32 @@ orchestrator chat /path/to/project --record
 
 The organizer asks for the goal of a new project and restores the current cycle
 of an existing project. Say `continue` to run the existing planning and approval
-flow, then dispatch the approved tasks. During execution you can type
-`progress`, `usage`, or `pause` (pause future dispatch after the current task).
+flow, then dispatch the approved tasks. The agent board appears after design
+approval and when reopening a cycle with an approved design. It shows task IDs,
+assigned agents, dependencies, state, and requested or observed model and effort.
+During execution you can type `progress`, `usage`, or `pause` (pause future
+dispatch after the current task).
 After a blocked task requests input, use `answer TASK_ID YOUR_DECISION`, then
 `retry`. Use `feedback TASK_ID DESCRIPTION` for a scoped correction.
 The existing testing, review, commit and merge approval prompts still apply.
 Use `next` after completing a cycle or `:save` to leave.
+
+| Command at the `You` prompt | What it shows or opens |
+| --- | --- |
+| `board` | The approved design's assignments and current status. |
+| `history TASK` | Saved attempts for the task, including their run IDs. |
+| `chat TASK [RUN_ID]` | The recorded Codex thread when its ID is available. |
+| `context TASK [RUN_ID]` | A safe prompt preview and the path to the exact saved run record. |
+| `output TASK [RUN_ID]` | A bounded view of the saved worker output and evidence. |
+
+Use the task's ID from the board in place of `TASK`. The three attempt commands
+default to its latest attempt in the approved revision. Provide a run ID from
+`history TASK` to inspect an earlier attempt. A thread may become available
+while its task is running. If chat opening fails, the terminal gives you the
+recorded thread ID, and the local context and output commands still work.
+Treat recordings as private when using `--record` to inspect saved context
+or output. See [terminal board testing](docs/conversational-coordinator.md#agent-board-acceptance-checks)
+for the manual check of native chat opening on macOS.
 
 Common commands use local state. Ambiguous requests while idle can use a
 budgeted organizer turn, and its proposed state-changing actions require your

@@ -1,6 +1,6 @@
 # Conversational terminal coordinator
 
-Implementation handoff for GPT Sol. Proposed entry point: `orchestrator chat PROJECT`. The first release supports one interactive terminal and one active project writer. The operator can talk to the organizer while a worker runs.
+The entry point is `orchestrator chat PROJECT`. It supports one interactive terminal and one active project writer. The operator can talk to the organizer while a worker runs.
 
 ## Runtime workflow
 
@@ -40,13 +40,47 @@ Each row is one independently reviewable commit. Run the named behavior check be
 
 Use a disposable repository and a fake notes-CLI project. Ask for add/list commands, approve the plan, ask for usage while a worker runs, answer a storage-location question, restart the terminal, and request a wording correction. Verify only the affected task reruns. Review the final test page and approve delivery to a temporary local Git remote. Record model calls, observed tokens and elapsed time by phase. Run the project's pytest and Ruff checks after integrating all five commits.
 
-## Future enhancement: terminal agent board and Codex session links
+## Terminal agent board and Codex session links
 
-After the requirements and technical design are approved, show each agent's
-assigned tasks, status and current model in the terminal. When a worker's actual
-Codex thread ID is available, offer a link or open-chat action for that exact
-session, including resumed sessions. Verify native chat opening on supported
-platforms. Provide a separate link to the saved context package and execution
-evidence so users can inspect the precise input supplied by the orchestrator.
-Keep attempts and previous threads accessible from cycle history. This is
-deferred until the current TestBridge milestones are complete.
+The terminal shows the board after design approval and after reopening an
+approved cycle. Each row uses the design's task ID and the saved assignment,
+dependencies and run state. Model and effort requested by the orchestrator are
+labeled separately from settings reported by Codex. While a task is running,
+short status updates keep you informed while you type.
+
+| Local command | Result |
+| --- | --- |
+| `board` | Refresh the board from the current approved revision and run records. |
+| `history TASK` | List saved attempts and their run IDs for the task. |
+| `chat TASK [RUN_ID]` | Ask the operating system to open the thread recorded for the selected attempt. |
+| `context TASK [RUN_ID]` | Preview the saved orchestrator input supplied for that attempt and show the path to the exact run record. |
+| `output TASK [RUN_ID]` | Inspect available worker output and evidence with bounded log reads. |
+
+Omitting `RUN_ID` selects the latest attempt in the current approved revision.
+Use a run ID listed by `history TASK` to select a specific attempt after retry
+or restart. When a run resumed a Codex thread, multiple attempts can share a
+thread ID while retaining their own recorded inputs and outputs. Chat opening
+requires a recorded thread ID and a local app that can handle the link. If the
+launcher fails, the recorded ID is available for manual lookup. Inspecting
+context or output can put project data in a `--record` transcript, so keep
+these recordings private. Terminal previews escape control characters and omit
+lines that match the sensitive-data rules. The saved records are unchanged.
+
+### Agent board acceptance checks
+
+1. Start `orchestrator chat PROJECT` in a disposable test project. Approve the
+   plan and type `board` twice while a worker is active. Expect one assignment
+   per task, current status and no additional worker or model call.
+2. If the worker returns a question, note its task ID. Use `history TASK` to
+   note that attempt's run ID, answer with `answer TASK YOUR_DECISION`, and
+   type `retry`. Verify that the latest attempt updates and the earlier run ID
+   still selects the earlier prompt and output.
+3. Save and reopen the conversational terminal. Confirm the board and attempt
+   history still appear. Continue to the existing testing and Git approval
+   screens. The new commands require no approval and cannot authorize a Git
+   operation.
+4. On a Mac with the Codex desktop app, test `chat TASK RUN_ID` for a real
+   attempt with a recorded thread ID. Verify the app opens the intended worker
+   conversation. If two attempts used different thread IDs, check both. Compare
+   `context TASK RUN_ID` with the orchestrator input for that specific attempt.
+   Automated tests use fake workers and do not open the native app.

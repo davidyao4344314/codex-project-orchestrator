@@ -79,7 +79,7 @@ def show_board(source: Path, *, quiet: bool = False) -> None:
                 f"    Reported model: {row.reported_model or 'unconfirmed'}"
                 f" · effort: {row.reported_effort or 'unconfirmed'} · attempt {row.run_id}"
             )
-            actions = [f"context {row.task_id}", f"output {row.task_id}"]
+            actions = [f"context {row.task_id}", f"output {row.task_id}", f"history {row.task_id}"]
             if row.thread_id:
                 actions.insert(0, f"chat {row.task_id}")
             typer.echo("    " + " · ".join(actions))
@@ -101,6 +101,20 @@ def inspect_attempt(source: Path, command: str, args: list[str]) -> None:
     terminal_attempt.show_attempt(
         path, terminal_attempt.select_attempt(path, task_id, run_id), command
     )
+
+
+def show_attempt_history(source: Path, args: list[str]) -> None:
+    if len(args) != 1:
+        raise ValueError("Use history TASK to list saved run IDs.")
+    attempts = terminal_attempt.task_attempts(source.with_suffix(".design.json"), args[0])
+    if not attempts:
+        typer.echo(f"No saved attempts for {args[0]!r}.")
+        return
+    typer.echo(f"Saved attempts for {args[0]!r} (newest first):")
+    for run in attempts:
+        thread = " · Codex chat available" if run.thread_id else ""
+        typer.echo(f"  {run.id} · revision {run.revision} · {run.agent_id} · {run.status}{thread}")
+    typer.echo("Use chat, context, or output with TASK RUN_ID to select an attempt.")
 
 
 def active_run_file(source: Path) -> Path | None:
@@ -286,9 +300,12 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
             else:
                 typer.echo("Organizer: Use board to see all assignments in the approved plan.")
             continue
-        if command in {"chat", "context", "output"}:
+        if command in {"chat", "context", "output", "history"}:
             try:
-                inspect_attempt(source, command, words[1:])
+                if command == "history":
+                    show_attempt_history(source, words[1:])
+                else:
+                    inspect_attempt(source, command, words[1:])
             except (OSError, ValueError, CodexError) as exc:
                 typer.echo(f"Organizer: {exc}")
             continue
