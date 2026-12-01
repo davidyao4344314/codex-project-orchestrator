@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -114,3 +115,29 @@ def test_informational_policy_does_not_require_pass(accepted):
     state = DesignSession.load(path)
     testbridge_adapter.configure(path, "core", IMAGE, {"G1": NODE}, 60, "informational")
     assert testbridge_adapter.require_pass(state, path, "core") is None
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TESTBRIDGE_LIVE_IMAGE"), reason="explicit local Docker acceptance test"
+)
+def test_live_independent_stage_report(accepted):
+    root, path = accepted
+    test = root / "test_acceptance.py"
+    test.write_text(
+        "import runpy\n\n"
+        "def test_counter(capsys):\n"
+        "    runpy.run_path('counter.py')\n"
+        "    assert capsys.readouterr().out.strip() == '5'\n"
+    )
+    git_service.git(root, "add", "test_acceptance.py")
+    testbridge_adapter.configure(
+        path,
+        "core",
+        os.environ["TESTBRIDGE_LIVE_IMAGE"],
+        {"G1": "test_acceptance.py::test_counter"},
+        30,
+        "required",
+    )
+    result = testbridge_adapter.run_stage(path, "core")
+    assert result.status == "passed", result.execution.output
+    assert testbridge_adapter.require_pass(DesignSession.load(path), path, "core")

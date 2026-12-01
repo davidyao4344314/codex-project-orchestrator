@@ -107,4 +107,37 @@ reports prevent a comparable classification. TestBridge cannot establish whether
 test assertions themselves were weakened between runs.
 
 The SQLite history contains diagnostic logs and is intended for local use.
-Orchestrator integration is the next milestone.
+## Milestone 5: orchestrator integration
+
+The orchestrator can opt in to TestBridge for an approved stage. List the
+stage's gate IDs with `orchestrator cycle testbridge "$SESSION" --stage core`.
+Configure an existing gate such as G1 with a real pytest node ID:
+
+```sh
+orchestrator cycle testbridge "$SESSION" --stage core --image "$IMAGE" \
+  --check G1=tests/test_notes.py::test_reload --required
+```
+
+Choose a stage and test selector from your actual approved design. Use
+`--run` after worker verification to test manually, or continue normal
+feature delivery or chat. Repeat `--check` to map additional stage gates.
+Omit `--required` for informational mode. The gate adds independent evidence
+to existing worker and human checks. It does not replace them.
+
+Required checks must pass before acceptance and publication, and the saved
+report must match the current candidate bytes. A change to the plan requires
+reconfiguration. Successful publication freezes its report and settings.
+The complete tested candidate must be included in the commit. New approved
+stage-owned files are included even before committing them.
+Deleted tracked files are not supported by the current snapshot exporter.
+
+Stage-specific receipts and history are stored next to the planning checkpoint.
+The standalone CLI and its default SQLite database remain independently usable.
+
+Run the optional container-backed integration acceptance test using the approved
+image from above:
+
+```sh
+TESTBRIDGE_LIVE_IMAGE="$IMAGE" python -m pytest -q \
+  tests/test_testbridge_integration.py::test_live_independent_stage_report
+```

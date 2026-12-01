@@ -22,6 +22,7 @@ workflow state, scheduling, validation and Git operations.
 | Git and GitHub | Create stage branches, manage eligible agent worktrees, commit reviewed changes, push approved commits, and guide pull request creation and merging. |
 | Cycle history and recovery | Preserve timestamped goals, feedback, commits, session IDs and evidence. Resume saved cycles and inspect interrupted workers. |
 | Usage analysis and budgeting | Track observed tokens, execution time, tool activity and repeated attempts. Apply a local cycle budget and compare measured results with a supplied baseline. |
+| Independent testing (TestBridge) | Run pytest in restricted Docker containers, normalize outcomes, apply deterministic diagnostic rules, store reports in SQLite, compare regressions, and optionally require selected stage checks before Git delivery. |
 
 ### Current development workflow
 
@@ -66,9 +67,40 @@ menu remains available for detailed control.
   The terminal distinguishes reported model settings from requested or locally
   configured settings.
 
-The repository has 346 passing automated tests as of the conversational terminal
-release. Model calls in automated tests are simulated, so live Codex behavior
-still needs manual acceptance testing.
+Model calls in automated tests are simulated, so live Codex behavior still
+needs manual acceptance testing. TestBridge itself requires no AI account.
+
+### Independent test verification
+
+TestBridge runs independently of the orchestrator. See
+[TestBridge examples and commands](examples/testbridge/README.md) for the
+standalone runner, JSON reports, history and comparisons.
+
+To opt in to testing for an approved delivery stage, first build an approved
+Docker image and inspect its immutable ID:
+
+```sh
+docker build -t testbridge-pytest:local -f examples/testbridge/Dockerfile examples/testbridge
+IMAGE="$(docker image inspect testbridge-pytest:local --format '{{.Id}}')"
+orchestrator cycle testbridge "$SESSION" --stage core
+orchestrator cycle testbridge "$SESSION" --stage core --image "$IMAGE" \
+  --check G1=tests/test_notes.py::test_reload --required
+```
+
+Replace the stage and selector with the actual approved plan's IDs and test
+files. Omit `--required` for informational reports. The normal feature and chat
+workflow runs the configured tests after worker verification, presents the
+summary, and includes it in review context. Required checks must pass on the
+current candidate before stage acceptance, review, commit and publication.
+An unchanged candidate reuses its saved report. To explicitly retest before
+publication, use `orchestrator cycle testbridge "$SESSION" --stage core --rerun`.
+Existing worker evidence and human review still apply.
+
+This MVP requires pytest and an approved local Docker image. It exports tracked
+files and explicitly owned stage files, excludes unrelated untracked files,
+and rejects missing tracked files or symlinks. Tests maintained by the project
+can influence their own results. Strong independent acceptance suites and
+multi-framework integration are future work.
 
 ## Quick start: open a terminal and test the latest code
 

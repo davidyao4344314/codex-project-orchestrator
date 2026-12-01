@@ -9,7 +9,9 @@ Milestones 2 and 3 add `testbridge run` with a tracked-file snapshot, restricted
 Docker pytest runner, bounded JUnit transport, normalized test cases and
 explicit acceptance-check mappings for deterministic diagnosis. Milestone 4 adds
 SQLite run receipts, report retrieval, request replay protection and regression
-comparison. The orchestrator adapter remains proposed.
+comparison. Milestone 5 adds the opt-in orchestrator adapter with stage gate
+mappings, snapshot-bound evidence, reviewer summaries and publication checks.
+See the runnable examples for configuration and usage.
 
 ## 1. Where verification happens today
 
