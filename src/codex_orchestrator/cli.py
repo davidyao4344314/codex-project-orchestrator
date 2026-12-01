@@ -32,6 +32,40 @@ def main() -> None:
 
 
 @app.command()
+def review_codebase(
+    project: Annotated[Path, typer.Argument(exists=True, file_okay=False, resolve_path=True)],
+    model: str = typer.Option("gpt-6.2-sol", help="Model ID for this review."),
+    timeout: int = typer.Option(900, min=1),
+) -> None:
+    """Run an explicit advisory, read-only whole-codebase review."""
+    from codex_orchestrator.codex import KEEP_SECRETS_PRIVATE, codex_response
+    from codex_orchestrator.reasoning_policy import effort_for
+    from codex_orchestrator.review_store import ReviewDecision
+
+    try:
+        ensure_codex(interactive=sys.stdin.isatty())
+        result = codex_response(
+            project,
+            "Review this repository for correctness, maintainability, architecture, "
+            "test coverage and defensive security improvements. Prioritize concrete "
+            "findings with file locations and observed evidence. "
+            + KEEP_SECRETS_PRIVATE
+            + " Use read-only inspection. Do not edit files, execute project code, "
+            "develop exploits, access external services or publish anything. "
+            "Report any inspection limits and human checks. This is advisory only.",
+            ReviewDecision,
+            model=model,
+            effort=effort_for("whole-codebase-review", model),
+            timeout=timeout,
+        )
+        typer.echo("Advisory codebase review (no delivery approval):")
+        typer.echo(result.model_dump_json(indent=2))
+    except (OSError, ValueError, CodexError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+
+
+@app.command()
 def chat(
     project: Annotated[Path, typer.Argument(exists=True, file_okay=False, resolve_path=True)],
     directory: Path = Path("plans"),

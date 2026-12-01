@@ -70,7 +70,29 @@ Use `history TASK` to find saved attempts, then use `chat TASK RUN_ID`,
 - The token budget uses observed local CLI usage. A percentage of a user-supplied
   remaining-token estimate can be allocated, but the actual Codex five-hour
   account allowance is not automatically measured.
-- Automatic reasoning-effort routing and model escalation remain future features.
+- Default reasoning effort follows responsibility and task difficulty. Automatic model
+  escalation after failure remains a future feature.
+
+### Default model and reasoning policy
+
+New interactive projects use these defaults unless a user supplies a custom model
+or palette. Existing approved allocations are preserved. The catalog supports the
+current Sol and Astra IDs (`gpt-6.2-sol` and `gpt-6.2-astra`).
+
+| Responsibility | Model | Effort |
+| --- | --- | --- |
+| Requirements and organizer | Sol | Low |
+| Planning and architecture | Astra | Medium |
+| Architecture with a complex planned task | Astra | High |
+| Implementation | Sol | Medium for routine, high for moderate or complex |
+| Stage review | Sol | High |
+| Explicit whole-codebase review | Sol | Ultra |
+| Independent automated testing | TestBridge | No AI usage |
+
+Use `orchestrator review-codebase PROJECT` to explicitly request a separate
+whole-codebase review. Its advisory report does not grant delivery approval.
+TestBridge remains an independently configured deterministic Docker test runner;
+it needs an approved image and test selectors before it can run.
   The terminal distinguishes reported model settings from requested or locally
   configured settings.
 
