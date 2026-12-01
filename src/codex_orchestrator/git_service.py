@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryFile
 from urllib.parse import urlsplit
 
-from codex_orchestrator import project_activity
+from codex_orchestrator import project_activity, sensitive_data
 from codex_orchestrator import review_store as reviews
 from codex_orchestrator.context_files import is_private_path, sensitive_text
 from codex_orchestrator.coordination_store import (
@@ -240,6 +240,8 @@ def _preview(path: Path, stage_id: str, selected: list[str] | None = None) -> Gi
             raise ValueError(
                 f"Cannot review {name}: use small text files without recognizable credentials."
             )
+        if item.exists:
+            sensitive_data.check_file(name, item.text)
         observed[name] = item.model_dump()
     head = git(project, "rev-parse", "--verify", "HEAD", optional=True) or None
     diff = git(project, "diff", "--no-ext-diff", "--no-textconv", "--", *paths) if paths else ""
@@ -248,6 +250,7 @@ def _preview(path: Path, stage_id: str, selected: list[str] | None = None) -> Gi
             diff += f"\nNew file: {name}\n" + item["text"]
     if sensitive_text(diff):
         raise ValueError("Recognizable credentials found in the diff; review in your terminal.")
+    sensitive_data.check_text(diff, "review diff")
     attempts = evidence_digest(state, path, stage_id)
     from codex_orchestrator.cycle_feedback import decision
 
@@ -336,9 +339,11 @@ def _commit(
     message, final_feedback = commit_message(
         DesignSession.load(path), path, reviewed.stage_id, message.strip()
     )
+    sensitive_data.check_text(message, "commit message")
     expected_tree = git(project, "write-tree")
     if reviewed.paths:
         git(project, "add", "--", *reviewed.paths)
+        sensitive_data.check_index(project, reviewed.paths, git)
         expected_tree = git(project, "write-tree")
         git(project, "commit", "-m", message.strip(), "--only", "--", *reviewed.paths)
     elif final_feedback:
@@ -403,6 +408,7 @@ def _push(path: Path, permission: PushPermission | None = None) -> GitPublicatio
         github_pr.validate_stage_commit(
             project, record, revision.stages[record.stage_id].start_commit
         )
+    sensitive_data.check_history(project, record.commit, git)
     git(
         project,
         "-c",

@@ -115,7 +115,10 @@ def integrate(project, workspace, run, spec, folder, before):
         ):
             raise ValueError(f"Agent output cannot be safely integrated: {name}.")
     if changed:
+        from codex_orchestrator import sensitive_data
+
         git.git(workspace, "add", "-A", "--", *changed)
+        sensitive_data.check_index(workspace, changed, git.git)
         if git.git(workspace, "diff", "--cached", "--name-only"):
             git.git(workspace, "commit", "-m", f"Draft agent work: {run.task_id}")
         commit = git.git(workspace, "rev-parse", "HEAD")
