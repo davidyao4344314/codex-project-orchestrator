@@ -23,6 +23,7 @@ workflow state, scheduling, validation and Git operations.
 | Cycle history and recovery | Preserve timestamped goals, feedback, commits, session IDs and evidence. Resume saved cycles and inspect interrupted workers. |
 | Usage analysis and budgeting | Track observed tokens, execution time, tool activity and repeated attempts. Apply a local cycle budget and compare measured results with a supplied baseline. |
 | Independent testing (TestBridge) | Run pytest in restricted Docker containers, normalize outcomes, apply deterministic diagnostic rules, store reports in SQLite, compare regressions, and optionally require selected stage checks before Git delivery. |
+| Sensitive-data protection | Locally check candidate files, the Git index and reachable publication history for recognizable credentials, private paths and labeled possible bank details before orchestrator publication. |
 
 ### Current development workflow
 
@@ -545,6 +546,25 @@ The terminal prints each agent branch and worktree location; failed attempts lea
 their files isolated for inspection. A retry runs only the affected assignment on the
 shared stage. Worktrees remain under `.orchestrator-worktrees` beside the target
 project for inspection.
+
+### Sensitive-data protection before Git delivery
+
+The orchestrator runs deterministic Python checks before AI review, before its
+publication and agent draft commits, and before pushing an approved commit.
+No AI account or model call is needed for these checks. Findings identify the
+type and location without printing the matched value. Recognizable credentials,
+private file paths and labeled possible bank details block publication. Inspect
+the finding locally, remove the sensitive data and repeat review and approval.
+The terminal reports successful checks under the configured rules.
+
+The push check conservatively scans the reachable history, including earlier
+commits whose sensitive content was later deleted. It requires complete local
+history and supports up to 5,000 commits, subject to the existing Git output
+and timeout limits. A scan error blocks delivery. This version also blocks
+possible bank-account findings pending local correction. It has no override
+for suspected values. It uses pattern matching, so unknown formats, encoded
+data and unlabeled personal information may escape detection. Direct Git pushes
+outside the orchestrator require their own protection.
 
 ### GitHub pull request delivery
 

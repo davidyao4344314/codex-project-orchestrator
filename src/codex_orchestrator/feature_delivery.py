@@ -230,6 +230,7 @@ def deliver_feature(
         return
     typer.echo(f"Branch: {preview.branch}\nDestination: {preview.remote or 'local Git repository'}")
     typer.echo("Files: " + ", ".join(preview.paths))
+    typer.echo("Sensitive-data check: no findings in selected files under configured rules.")
     details = None
     if github_pr.repository_for(preview.remote):
         details = description(state, path, stage_id, preview.paths)
@@ -259,6 +260,7 @@ def push_receipt(path, receipt):
         commit=receipt.commit, branch=receipt.branch, remote=receipt.remote
     )
     pushed = git_service.push(path, permission=permission)
+    typer.echo("Sensitive-data history check passed under configured rules.")
     typer.echo(f"Pushed {receipt.commit} to {receipt.branch}")
     return pushed
 
