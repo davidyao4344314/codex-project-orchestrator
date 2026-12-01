@@ -210,6 +210,9 @@ def accept_stage(path: Path, stage_id: str, evidence: str) -> None:
     latest = latest_runs(path, len(state.revisions))
     if all(latest[t.id].worker_contract_version for t in schedule.tasks):
         check_stage_verification(state, path, stage_id)
+    from codex_orchestrator.testbridge_adapter import require_pass
+
+    require_pass(state, path, stage_id)
     saved = load_coordination(state, path)
     saved.accepted_stages[stage_id] = StageAcceptance(
         run_ids={t.id: t.run_id for t in schedule.tasks}, evidence=evidence.strip()

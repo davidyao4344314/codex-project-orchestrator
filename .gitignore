@@ -26,3 +26,5 @@ auth.json
 
 .streamlit/secrets.toml
 .testbridge/
+*.testbridge.json
+*.testbridge.sqlite3*

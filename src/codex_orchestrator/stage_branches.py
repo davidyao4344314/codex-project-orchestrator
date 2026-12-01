@@ -352,6 +352,9 @@ def record_merge(path, stage_id):
                 "Switch to this stage branch or its integration base before recording merge."
             )
         check_stage_verification(state, path, stage_id)
+        from codex_orchestrator.testbridge_adapter import require_pass
+
+        require_pass(state, path, stage_id)
         if not ancestor(project, receipt.commit, f"refs/heads/{settings.base}"):
             raise ValueError(
                 "The approved commit is not merged into the local base. "

@@ -154,6 +154,9 @@ def _approved(path: Path, stage_id: str):
     require_branch(state, path, stage_id)
     tasks = [t for t in state.revisions[-1].design.tasks if t.stage_id == stage_id]
     check_stage_verification(state, path, stage_id)
+    from codex_orchestrator.testbridge_adapter import require_pass
+
+    require_pass(state, path, stage_id)
     return state, project, {p for t in tasks for p in t.owned_paths}
 
 
@@ -193,6 +196,10 @@ def evidence_digest(state: DesignSession, path: Path, stage_id: str) -> str:
         if run.agent_branch:
             attempt += (run.agent_branch, run.agent_commit)
         attempts.append(attempt)
+    from codex_orchestrator.testbridge_adapter import require_saved_pass
+
+    if independent := require_saved_pass(state, path, stage_id):
+        attempts.append(("testbridge", independent))
     return hashlib.sha256(json.dumps(attempts).encode()).hexdigest()
 
 
@@ -210,6 +217,17 @@ def _preview(path: Path, stage_id: str, selected: list[str] | None = None) -> Gi
         remote = validate_remote(remote)
     candidates = sorted(_status(project) & owned)
     paths = candidates if selected is None else sorted(set(selected))
+    from codex_orchestrator.testbridge_adapter import current
+
+    policy = current(state, path, stage_id)
+    if (
+        policy
+        and policy.mode == "required"
+        and (set(paths) != set(candidates) or _status(project) - owned)
+    ):
+        raise ValueError(
+            "Required TestBridge verification needs the entire tested candidate committed."
+        )
     if (selected == [] and candidates) or len(paths) > 64 or not set(paths) <= set(candidates):
         raise ValueError("Select changed files owned by this accepted stage.")
     observed = {}

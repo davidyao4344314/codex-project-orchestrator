@@ -181,6 +181,20 @@ def deliver_feature(
         return
     state = DesignSession.load(path)
     feature_tests(state, path, stage, schedule)
+    from codex_orchestrator import testbridge_adapter
+
+    independent = testbridge_adapter.run_stage(path, stage_id)
+    if independent is not None:
+        import json
+
+        typer.echo("Independent TestBridge report:")
+        typer.echo(json.dumps(testbridge_adapter.summary(independent), indent=2))
+        policy = testbridge_adapter.current(state, path, stage_id)
+        if policy.mode == "required" and independent.status != "passed":
+            typer.echo(
+                "Required independent checks failed. Record scoped feedback before retrying."
+            )
+            return
     if schedule.status != "accepted":
         note = typer.prompt("Enter combined test evidence, or :improve / :save")
         if note == ":save":

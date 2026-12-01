@@ -293,6 +293,55 @@ def budget(
 
 
 @app.command()
+def testbridge(
+    source: Path,
+    stage: str = typer.Option(..., "--stage"),
+    image: str | None = typer.Option(None, "--image"),
+    checks: Annotated[list[str] | None, typer.Option("--check")] = None,
+    required: bool = typer.Option(False, "--required"),
+    timeout: int = typer.Option(60, min=1, max=600),
+    run: bool = typer.Option(False, "--run"),
+    rerun: bool = typer.Option(False, "--rerun"),
+):
+    """Configure or inspect independent pytest verification for an approved stage."""
+    from codex_orchestrator import testbridge_adapter
+    from codex_orchestrator.design_validation import stage_check_description
+
+    try:
+        path = source.resolve().with_suffix(".design.json")
+        state = DesignSession.load(path)
+        selected = next((s for s in state.revisions[-1].design.stages if s.id == stage), None)
+        if selected is None:
+            raise ValueError("Unknown stage.")
+        for index, check in enumerate(selected.gate.agent_checks, 1):
+            typer.echo(stage_check_description(selected, index, check))
+        if image is not None:
+            mapping = {}
+            for item in checks or []:
+                key, separator, selector = item.partition("=")
+                if not separator or key in mapping:
+                    raise ValueError("Use --check G1=tests/file.py::test_name.")
+                mapping[key] = selector
+            testbridge_adapter.configure(
+                path, stage, image, mapping, timeout, "required" if required else "informational"
+            )
+        elif checks or required:
+            raise ValueError("Provide --image when setting a TestBridge policy.")
+        policy = testbridge_adapter.current(state, path, stage)
+        if policy is None:
+            typer.echo("Independent TestBridge testing is not configured for this stage.")
+            return
+        typer.echo(policy.model_dump_json(indent=2))
+        if run or rerun:
+            result = testbridge_adapter.run_stage(path, stage, rerun=rerun)
+            typer.echo(json.dumps(testbridge_adapter.summary(result), indent=2))
+            if required or policy.mode == "required":
+                testbridge_adapter.require_pass(state, path, stage)
+    except (OSError, ValueError, CodexError) as exc:
+        fail(exc)
+
+
+@app.command()
 def sessions(source: Path):
     """Inspect saved requirement, architect and worker session IDs."""
     try:
