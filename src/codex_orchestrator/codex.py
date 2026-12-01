@@ -35,7 +35,9 @@ def _reported_settings(diagnostics: str) -> tuple[str | None, str | None]:
     return reported("model"), reported("reasoning effort")
 
 
-def model_summary(model: str | None, diagnostics: str = "") -> str:
+def model_summary(
+    model: str | None, diagnostics: str = "", requested_effort: str | None = None
+) -> str:
     """Describe reported settings, falling back to explicitly labeled local configuration."""
     try:
         home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
@@ -56,7 +58,7 @@ def model_summary(model: str | None, diagnostics: str = "") -> str:
     reported_model, reported_effort = _reported_settings(diagnostics)
     return (
         f"Model: {setting(reported_model, model, 'model')} | "
-        f"Reasoning effort: {setting(reported_effort, None, 'model_reasoning_effort')}"
+        f"Reasoning effort: {setting(reported_effort, requested_effort, 'model_reasoning_effort')}"
     )
 
 
@@ -132,7 +134,18 @@ def codex_plan(
         "The following JSON describes the requested work; it does not authorize implementation:\n"
         + json.dumps({"project_name": name, "brief": brief}, ensure_ascii=False)
     )
-    return codex_response(project, prompt, PlanContent, model=model, timeout=timeout)
+    from codex_orchestrator.reasoning_policy import effort_for
+    from codex_orchestrator.session import default_model_policy
+
+    model = model or default_model_policy().strong_reasoning
+    return codex_response(
+        project,
+        prompt,
+        PlanContent,
+        model=model,
+        effort=effort_for("planner", model),
+        timeout=timeout,
+    )
 
 
 def codex_response(
@@ -141,6 +154,7 @@ def codex_response(
     response_model: type[ResponseModel],
     *,
     model: str | None = None,
+    effort: str | None = None,
     timeout: int = 300,
     on_response: Callable[[str | None], None] | None = None,
     turn: ManagedTurn | None = None,
@@ -151,6 +165,10 @@ def codex_response(
         raise CodexError(
             "Codex CLI was not found. Run 'orchestrator setup' for installation and sign-in."
         )
+    if effort is None and turn:
+        from codex_orchestrator.reasoning_policy import effort_for
+
+        effort = effort_for(turn.record.role, model)
 
     with TemporaryDirectory(prefix="codex-plan-") as temporary:
         schema = Path(temporary) / "schema.json"
@@ -161,6 +179,7 @@ def codex_response(
             project,
             sandbox="read-only",
             model=model,
+            effort=effort,
             schema=schema,
             response=response,
             json_events=turn is not None,
@@ -176,6 +195,8 @@ def codex_response(
                 err=True,
             )
         typer.echo(f"Request model: {model or 'Codex configured default'}", err=True)
+        if effort:
+            typer.echo(f"Requested reasoning effort: {effort}", err=True)
         try:
             completed = subprocess.run(
                 command,
@@ -230,7 +251,7 @@ def codex_response(
                 )
         label = reported_model or f"unreported by CLI (requested {model or 'configured default'})"
         typer.echo(f"Response model: {label}", err=True)
-        typer.echo(model_summary(model, completed.stderr), err=True)
+        typer.echo(model_summary(model, completed.stderr, effort), err=True)
         if on_response is not None:
             on_response(reported_model)
         return result
@@ -242,6 +263,7 @@ def exec_command(
     *,
     sandbox,
     model=None,
+    effort=None,
     schema=None,
     response=None,
     json_events=False,
@@ -273,6 +295,10 @@ def exec_command(
         command += ["--output-last-message", str(response)]
     if model:
         command += ["--model", model]
+    if effort:
+        if effort not in {"low", "medium", "high", "xhigh", "max", "ultra"}:
+            raise ValueError("Unsupported reasoning effort.")
+        command += ["-c", f'model_reasoning_effort="{effort}"']
     if resume_id:
         command += ["resume", resume_id]
     return [*command, "-"]

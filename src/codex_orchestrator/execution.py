@@ -116,6 +116,11 @@ def start_run(state, path, task, context=None):
         prompt="",
         model=state.revisions[-1].model_for_task(task),
     )
+    from codex_orchestrator.reasoning_policy import effort_for
+
+    run.requested_effort = effort_for(
+        "implementation", run.model, complex_task=task.difficulty != "routine"
+    )
     folder = run_directory(path) / run.id
     lock = project_lock(state.project)
     turn = None
@@ -291,6 +296,7 @@ def _worker(executable, project, folder, lock, stop, turn=None):
             json_events=True,
             no_daemon=True,
             model=run.model,
+            effort=run.requested_effort,
             resume_id=run.resume_thread_id,
             schema=folder / "result_schema.json" if spec else None,
             response=folder / "result.raw.json" if spec else None,

@@ -32,6 +32,7 @@ class Run(SessionData):
     recovery_from: str | None = None
     feedback_id: str | None = None
     model: str | None = None
+    requested_effort: str | None = None
     prompt: str
     prompt_digest: str | None = None
     full_prompt_bytes: int | None = None

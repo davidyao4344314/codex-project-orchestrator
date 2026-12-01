@@ -286,6 +286,13 @@ def _generate_design(state, output, timeout, data, turn):
             " The supplied brief is the proposed scope for joint human approval. "
             "Do not treat either the requirements or this design as accepted yet."
         )
+    from codex_orchestrator.reasoning_policy import effort_for
+
+    effort = effort_for(
+        "architect",
+        state.architect_model,
+        complex_task=any(task.difficulty == "complex" for task in state.source.plan.tasks),
+    )
     reply = codex_response(
         Path(state.project),
         planning_prompt(
@@ -301,6 +308,7 @@ def _generate_design(state, output, timeout, data, turn):
         ),
         DesignReply,
         model=state.architect_model,
+        effort=effort,
         timeout=timeout,
         on_response=reported.append,
         turn=turn,

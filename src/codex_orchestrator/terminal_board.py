@@ -7,6 +7,7 @@ from codex_orchestrator import coordinator, stage_branches
 from codex_orchestrator.codex import worker_reported_settings
 from codex_orchestrator.design import check_source
 from codex_orchestrator.design_models import DesignSession
+from codex_orchestrator.reasoning_policy import effort_for
 from codex_orchestrator.run_store import latest_runs, run_directory
 
 
@@ -77,6 +78,15 @@ def load_board(path: Path) -> Board | None:
                 run_id=task.run_id,
                 thread_id=run.thread_id if run else None,
                 requested_model=run.model if run else approved.model_for_task(assignment),
+                requested_effort=(
+                    run.requested_effort
+                    if run
+                    else effort_for(
+                        "implementation",
+                        approved.model_for_task(assignment),
+                        complex_task=assignment.difficulty != "routine",
+                    )
+                ),
                 reported_model=model,
                 reported_effort=effort,
             )
