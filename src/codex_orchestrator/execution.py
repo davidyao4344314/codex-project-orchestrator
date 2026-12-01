@@ -508,7 +508,8 @@ def open_chat(thread_id):
     else:
         import webbrowser
 
-        webbrowser.open(url)
+        if not webbrowser.open(url):
+            raise OSError("No browser accepted the Codex chat link.")
 
 
 @atexit.register

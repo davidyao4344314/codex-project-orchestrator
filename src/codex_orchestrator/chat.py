@@ -12,6 +12,7 @@ from codex_orchestrator import (
     execution,
     recovery,
     stage_branches,
+    terminal_attempt,
     terminal_board,
     token_budget,
     usage_report,
@@ -78,6 +79,28 @@ def show_board(source: Path, *, quiet: bool = False) -> None:
                 f"    Reported model: {row.reported_model or 'unconfirmed'}"
                 f" · effort: {row.reported_effort or 'unconfirmed'} · attempt {row.run_id}"
             )
+            actions = [f"context {row.task_id}", f"output {row.task_id}"]
+            if row.thread_id:
+                actions.insert(0, f"chat {row.task_id}")
+            typer.echo("    " + " · ".join(actions))
+
+
+def inspect_attempt(source: Path, command: str, args: list[str]) -> None:
+    if len(args) not in (1, 2):
+        raise ValueError(f"Use {command} TASK [RUN_ID].")
+    path = source.with_suffix(".design.json")
+    task_id = args[0]
+    if len(args) == 2:
+        run_id = args[1]
+    else:
+        board = terminal_board.load_board(path)
+        row = next((row for row in board.rows if row.task_id == task_id), None) if board else None
+        if not row or not row.run_id:
+            raise ValueError(f"No current attempt for {task_id!r}.")
+        run_id = row.run_id
+    terminal_attempt.show_attempt(
+        path, terminal_attempt.select_attempt(path, task_id, run_id), command
+    )
 
 
 def active_run_file(source: Path) -> Path | None:
@@ -255,11 +278,19 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
         if raw is None:
             continue
         message = raw.strip().casefold()
-        if message.split()[:1] == ["board"]:
+        words = raw.split()
+        command = words[0].casefold() if words else ""
+        if command == "board":
             if message == "board":
                 show_board(source)
             else:
                 typer.echo("Organizer: Use board to see all assignments in the approved plan.")
+            continue
+        if command in {"chat", "context", "output"}:
+            try:
+                inspect_attempt(source, command, words[1:])
+            except (OSError, ValueError, CodexError) as exc:
+                typer.echo(f"Organizer: {exc}")
             continue
         if busy:
             busy = execution.is_busy(project)
