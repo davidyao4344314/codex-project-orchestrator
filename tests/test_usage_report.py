@@ -126,6 +126,7 @@ def test_cycle_budget_blocks_new_turns_and_includes_partial_usage(approved_sessi
     record(source, project, "requirements", {"input_tokens": 80})
     assert token_budget.status(design)["warning"]
     assert token_budget.status(design)["coverage"] == 0
+    assert "lower bound" in token_budget.describe(token_budget.status(design))
     record(design, project, "worker", {"input_tokens": 15, "output_tokens": 10})
     assert "approaching limit" in caplog.text
     assert token_budget.status(source)["observed_tokens"] == 105

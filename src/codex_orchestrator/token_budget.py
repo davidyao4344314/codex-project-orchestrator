@@ -93,6 +93,11 @@ def describe(state) -> str:
             if state["warning"]
             else ""
         )
+        + (
+            " — incomplete usage; observed total is a lower bound"
+            if state["coverage"] < state["attempts"]
+            else ""
+        )
     )
 
 
@@ -103,5 +108,5 @@ def require_available(checkpoint: Path, *, warn=True) -> None:
             describe(state)
             + ". No new Codex turn started. Raise or disable the cycle budget to continue."
         )
-    if warn and state and state["warning"]:
+    if warn and state and (state["warning"] or state["coverage"] < state["attempts"]):
         logging.getLogger(__name__).warning("%s", describe(state))

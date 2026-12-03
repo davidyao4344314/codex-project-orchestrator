@@ -8,7 +8,9 @@ from codex_orchestrator.codex import worker_reported_settings
 from codex_orchestrator.design import check_source
 from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.reasoning_policy import effort_for
-from codex_orchestrator.run_store import latest_runs, run_directory
+from codex_orchestrator.recovery_brief import safe_folder
+from codex_orchestrator.run_store import latest_runs
+from codex_orchestrator.terminal_attempt import attempt_status_lines
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,7 @@ class BoardRow:
     reported_model: str | None
     reported_effort: str | None
     requested_effort: str | None = None
+    diagnostics: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,9 +65,8 @@ def load_board(path: Path) -> Board | None:
         assignment = assignments[task.id]
         stage = stages[assignment.stage_id]
         run = latest.get(task.id)
-        model, effort = (
-            worker_reported_settings(run_directory(path) / run.id) if run else (None, None)
-        )
+        folder = safe_folder(path, run.id) if run else None
+        model, effort = worker_reported_settings(folder) if folder else (None, None)
         rows.append(
             BoardRow(
                 task_id=task.id,
@@ -89,6 +91,7 @@ def load_board(path: Path) -> Board | None:
                 ),
                 reported_model=model,
                 reported_effort=effort,
+                diagnostics=attempt_status_lines(folder, run) if folder else (),
             )
         )
     return Board(revision=revision, rows=tuple(rows))

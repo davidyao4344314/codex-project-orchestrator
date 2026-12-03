@@ -76,6 +76,8 @@ Run `python -m streamlit run app.py` in the copied project's environment.
 | Check | Expected result |
 | --- | --- |
 | Pause/stop an active disposable run | Process stops, partial edits remain visible, project unlocks, verification stays pending |
+| Worker produces no meaningful progress events for five minutes | Watchdog records a stopped attempt and inactivity reason; inspect the files and evidence before explicitly retrying |
+| Observed shell command remains in progress | Default inactivity allowance is ten minutes, subject to the 30-minute hard execution limit |
 | Resume coordinator | Clears pause only; dispatch/retry still requires a separate explicit click |
 | Missing required context/skill | Worker is not launched; preview explains what needs resolving |
 | Failed automated check | Worker fails; downstream work and verification acceptance stay blocked |
@@ -92,12 +94,33 @@ profiles are covered automatically with fake workers. You do not need to deliber
 real worker to violate scope just to test those cases. Review pause/retry and ordinary failure
 behavior in the disposable sample.
 
+### Test the inactivity watchdog
+
+The normal inactivity limits are 300 seconds for a worker and 600 seconds while a recorded
+shell command is running. The 30-minute hard execution limit remains in effect. Use the
+environment variables `ORCHESTRATOR_WORKER_IDLE_SECONDS` and
+`ORCHESTRATOR_WORKER_COMMAND_IDLE_SECONDS` before launch if an approved project needs
+longer waits. Automated fake-worker tests exercise short limits without a real model call.
+
+1. During a run, use the conversational terminal's `board` or `progress` command. Check the
+   last recorded progress and inactivity information.
+2. After a watchdog stop, inspect `output TASK`. Expect the saved stop reason, progress
+   summary if available, partial file audit and command evidence. No dependent task advances.
+3. Open the task's prior run history before choosing `retry`. The next attempt must rebuild
+   the same approved assignment from current files and keep existing approval gates.
+4. Inspect cycle token usage. If the stopped worker supplied no final usage receipt, expect
+   incomplete coverage and an unknown count for that attempt. The reported total only
+   measures usage observed in saved CLI receipts.
+
+Inactivity describes what the local runner observed. A long interval without progress may be
+caused by silent reasoning, a slow command, or a connection problem.
+
 ## Artifacts and limits
 
 Each run saves context.json, worker_spec.json, result_schema.json, result.raw.json,
 worker_result.json (when validated), worker_evidence.json, workspace_before.json,
-workspace_after.json, events.jsonl, stderr.log, and run.json beside the design. Normal generated
-sessions/logs are under ignored plans/. They are not pushed to Git.
+workspace_after.json, events.jsonl, stderr.log, progress.json, and run.json beside the design.
+Normal generated sessions/logs are under ignored plans/. They are not pushed to Git.
 
 The audit observes net changes to owned files and Git-visible changed/untracked files. It
 compares against the starting dirty state so pre-existing edits are preserved. Ignored files,

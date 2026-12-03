@@ -1,8 +1,10 @@
 from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from codex_orchestrator import execution, stage_branches
+from codex_orchestrator import chat, execution, stage_branches, terminal_attempt
 from codex_orchestrator.design import prepare_design
 from codex_orchestrator.design_models import DesignRevision, TechnicalDesign
 from codex_orchestrator.run_store import Run, run_directory
@@ -138,3 +140,56 @@ def test_board_shows_approved_assignments_before_revision_branch_setup(approved_
     board = load_board(path)
     assert [row.status for row in board.rows] == ["ready", "queued"]
     assert all(row.run_id is None for row in board.rows)
+
+
+def test_terminal_views_explain_inactivity_and_retry(approved_board, monkeypatch, capsys):
+    state, path = approved_board
+    source = Path(state.source_file)
+    run = Run(
+        id="attempt",
+        task_id="implement",
+        agent_id="developer",
+        revision=2,
+        status="running",
+        prompt="current context",
+    )
+    folder = save_run(path, run)
+    calls = []
+
+    def summary(attempt_folder, *, live=False):
+        assert attempt_folder == folder
+        calls.append(live)
+        return "last meaningful progress"
+
+    monkeypatch.setattr(terminal_attempt, "progress_summary", summary)
+    chat.show_board(source)
+    assert "last meaningful progress" in capsys.readouterr().out
+    assert calls == [True]
+
+    secret = "x" * 24
+    run.status = "stopped"
+    run.stop_reason = "inactivity"
+    run.error = "Worker inactivity timeout\x1b[2J\napi_key=" + secret
+    save_run(path, run)
+    chat.show_board(source)
+    output = capsys.readouterr().out
+    assert "Stop reason · inactivity limit" in output
+    assert "Worker inactivity timeout" in output and "Token usage unknown" in output
+    assert secret not in output and "\x1b" not in output
+
+    monkeypatch.setattr(
+        chat.recovery,
+        "inspect_project",
+        lambda _: SimpleNamespace(
+            status="retry_pending", next_action="Inspect", task_id=run.task_id
+        ),
+    )
+    chat.show_progress(source)
+    output = capsys.readouterr().out
+    assert "Worker inactivity timeout" in output and "type retry" in output
+    assert secret not in output and "\x1b" not in output
+
+    terminal_attempt.show_attempt(path, run, "output")
+    output = capsys.readouterr().out
+    assert "last meaningful progress" in output and "Stop reason · inactivity limit" in output
+    assert calls == [True, False]

@@ -15,6 +15,7 @@ from codex_orchestrator.sensitive_data import check_text
 from codex_orchestrator.worker_models import WorkerEvidence, artifact_digest
 from codex_orchestrator.worker_results import load_result
 from codex_orchestrator.worker_runtime import MAX_WORKER_PROMPT_BYTES, prompt_digest
+from codex_orchestrator.worker_watchdog import progress_summary
 
 AttemptAction = Literal["chat", "context", "output"]
 _OUTPUT_BYTES = 8 * 1024
@@ -52,6 +53,29 @@ def _preview(text: str, limit: int = _OUTPUT_BYTES) -> str:
     if len(raw) <= limit:
         return raw.decode("utf-8")
     return raw[:limit].decode("utf-8", errors="ignore") + "\n[Preview truncated]"
+
+
+def attempt_status_lines(
+    folder: Path, run: Run, *, include_saved_progress=False
+) -> tuple[str, ...]:
+    """Bounded, safe diagnostics for live and stopped attempts."""
+    lines = []
+    live = run.status in {"starting", "running"}
+    if (live or include_saved_progress) and not folder.is_symlink():
+        if summary := progress_summary(folder, live=live):
+            lines.append(f"Worker progress · {summary}")
+    if run.stop_reason:
+        reason = {
+            "user": "requested by user",
+            "inactivity": "inactivity limit",
+            "time_limit": "execution time limit",
+        }[run.stop_reason]
+        lines.append(f"Stop reason · {reason}")
+    if run.error:
+        lines.append(f"Run error · {run.error}")
+    if run.status == "stopped" and run.token_usage is None:
+        lines.append("Token usage unknown for this stopped attempt (no CLI usage receipt).")
+    return tuple(_preview(line, 1024) for line in lines)
 
 
 def _artifact(folder: Path, name: str) -> Path:
@@ -157,8 +181,9 @@ def show_attempt(path: Path, run: Run, action: AttemptAction) -> None:
             typer.echo(_preview(f"Saved context package: {folder / 'context.json'}"))
         return
 
-    if run.error:
-        typer.echo(_preview(f"Run error · {run.error}"))
+    details = attempt_status_lines(folder, run, include_saved_progress=True)
+    for detail in details:
+        typer.echo(detail)
     if messages := _messages(folder):
         typer.echo(_preview("Recent Codex messages\n" + "\n\n".join(messages)))
     report = _report_lines(folder, run)
@@ -166,6 +191,6 @@ def show_attempt(path: Path, run: Run, action: AttemptAction) -> None:
     for section in (report, evidence):
         if section:
             typer.echo(_preview("\n".join(section)))
-    if not (run.error or messages or report or evidence):
+    if not (details or messages or report or evidence):
         typer.echo("No saved worker output yet.")
     typer.echo(_preview(f"Saved execution artifacts: {folder}"))

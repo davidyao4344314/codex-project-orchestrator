@@ -21,6 +21,7 @@ from codex_orchestrator.codex import CodexError, codex_response, worker_model_su
 from codex_orchestrator.cycle_store import find_history, histories
 from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.feature_delivery import deliver_feature
+from codex_orchestrator.recovery_brief import safe_folder
 from codex_orchestrator.run_store import Run, latest_runs, run_directory
 from codex_orchestrator.session import PlanningSession, SessionData
 from codex_orchestrator.session_manager import managed_turn
@@ -48,7 +49,11 @@ def show_progress(source: Path) -> None:
             design = DesignSession.load(path)
             run = latest_runs(path, len(design.revisions)).get(state.task_id)
             if run:
-                show_blockers(path, run)
+                show_run_status(path, run)
+    elif state.status == "active" and (file := active_run_file(source)):
+        run = Run.load(file)
+        typer.echo(f"Task: {run.task_id}")
+        show_run_status(source.with_suffix(".design.json"), run)
 
 
 def show_board(source: Path, *, quiet: bool = False) -> None:
@@ -83,6 +88,8 @@ def show_board(source: Path, *, quiet: bool = False) -> None:
             if row.thread_id:
                 actions.insert(0, f"chat {row.task_id}")
             typer.echo("    " + " · ".join(actions))
+            for detail in row.diagnostics:
+                typer.echo("    " + detail)
 
 
 def inspect_attempt(source: Path, command: str, args: list[str]) -> None:
@@ -184,6 +191,14 @@ def show_blockers(path, run):
     typer.echo(f"Reply with: answer {run.task_id} <your decision>")
 
 
+def show_run_status(path: Path, run: Run) -> None:
+    for detail in terminal_attempt.attempt_status_lines(safe_folder(path, run.id), run):
+        typer.echo(detail)
+    if run.status == "stopped":
+        typer.echo("Inspect partial files and use output TASK, then type retry to continue.")
+    show_blockers(path, run)
+
+
 def record_answer(source: Path, text: str):
     parts = text.split(maxsplit=2)
     if len(parts) != 3:
@@ -278,7 +293,7 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
                             finished.requested_effort,
                         )
                     )
-                    show_blockers(path, finished)
+                    show_run_status(path, finished)
                     if finished.status != "completed":
                         continue
                 if continue_after:

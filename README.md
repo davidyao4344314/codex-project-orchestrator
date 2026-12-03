@@ -62,6 +62,30 @@ Use `history TASK` to find saved attempts, then use `chat TASK RUN_ID`,
 `context TASK RUN_ID`, or `output TASK RUN_ID` to inspect one. See the
 [terminal board guide](docs/conversational-coordinator.md#terminal-agent-board-and-codex-session-links).
 
+### Worker progress and stalled runs
+
+During execution, `board`, `progress`, and `output TASK` show the last observed
+worker progress when it is available. By default the local watchdog stops a worker
+after five minutes without meaningful Codex progress. An observed shell command
+in progress receives ten minutes of inactivity time to accommodate slow tests.
+The existing 30-minute hard execution limit still applies.
+
+If a task needs a longer inactivity allowance, set positive seconds in your test
+terminal before starting the orchestrator, for example:
+
+```sh
+export ORCHESTRATOR_WORKER_IDLE_SECONDS=300
+export ORCHESTRATOR_WORKER_COMMAND_IDLE_SECONDS=900
+orchestrator chat /path/to/test-project --record
+```
+
+A watchdog stop records the reason and keeps the partial work and evidence for
+inspection. Downstream tasks remain blocked. Inspect `output TASK` and the current
+files, then explicitly type `retry` if appropriate. A retry rebuilds the approved
+task's context and reruns its required checks. A missing CLI usage receipt leaves
+that attempt's token consumption unknown; the observed cycle total is only a lower
+bound. Automatic replay could spend more unmeasured usage, so each retry is explicit.
+
 ### Current limitations
 
 - Workers execute serially. A blocked stage waits for the user's decision before
@@ -1556,6 +1580,11 @@ brief includes the same task's latest attempt ID/status, earlier summary/error, 
 command/exit-code observations, scope violations and current owned-input hashes. It instructs
 the worker to inspect existing partial edits and rerun all required checks. It does not replay
 an old prompt or claim past tests still pass. Earlier attempts and code edits are preserved.
+
+A worker stopped by the inactivity watchdog can be inspected and retried through the same
+workflow. Its stopped status, reason and available progress evidence are retained. The
+watchdog detects extended absence of observed progress, which can also occur during silent
+model reasoning or a slow command; it does not diagnose the remote service's root cause.
 
 For an interrupted worker:
 
