@@ -159,6 +159,7 @@ def test_stop_terminates_run_before_unlocking_project(design, monkeypatch, tmp_p
             time.sleep(0.02)
         assert not execution.is_busy(state.project)
         assert execution.Run.load(output).status == "stopped"
+        assert execution.Run.load(output).stop_reason == "user"
     finally:
         if run.id in execution._active:
             execution.stop_run(run)

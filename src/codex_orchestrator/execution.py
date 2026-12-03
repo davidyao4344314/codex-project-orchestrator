@@ -3,10 +3,10 @@
 import atexit
 import json
 import os
-import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -19,7 +19,7 @@ from codex_orchestrator.design import check_source
 from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.design_validation import task_graph, validate_design
 from codex_orchestrator.recovery_brief import build_recovery_brief
-from codex_orchestrator.run_store import Run, latest_runs, run_directory, runs
+from codex_orchestrator.run_store import Run, latest_runs, read_tail, run_directory, runs
 from codex_orchestrator.session_manager import TurnEvents, begin_turn
 from codex_orchestrator.stage_review import current_review
 from codex_orchestrator.worker_audit import snapshot_workspace
@@ -34,13 +34,15 @@ from codex_orchestrator.worker_runtime import (
     saved_context,
     validate_context_inputs,
 )
+from codex_orchestrator.worker_watchdog import WorkerWatchdog, terminate_group
 
 RUN_TIMEOUT_SECONDS = 30 * 60
+RUN_IDLE_TIMEOUT_SECONDS = 5 * 60
+RUN_COMMAND_IDLE_TIMEOUT_SECONDS = 10 * 60
 TERMINATE_GRACE_SECONDS = 5
 
 _guard = threading.Lock()
 _active = {}
-_processes = {}
 _workers = {}
 
 
@@ -50,6 +52,65 @@ def project_lock(project):
 
 def is_busy(project):
     return project_lock(project).exists()
+
+
+def worker_limits():
+    def seconds(name, default):
+        value = os.environ.get(name)
+        if value is None:
+            return default
+        try:
+            result = int(value)
+        except ValueError as exc:
+            raise ValueError(f"{name} must be a positive number of seconds.") from exc
+        if result <= 0:
+            raise ValueError(f"{name} must be a positive number of seconds.")
+        return result
+
+    return (
+        seconds("ORCHESTRATOR_WORKER_IDLE_SECONDS", RUN_IDLE_TIMEOUT_SECONDS),
+        seconds("ORCHESTRATOR_WORKER_COMMAND_IDLE_SECONDS", RUN_COMMAND_IDLE_TIMEOUT_SECONDS),
+        RUN_TIMEOUT_SECONDS,
+    )
+
+
+def _connection_retry_observed(folder):
+    try:
+        diagnostics = "\n".join(read_tail(folder / "stderr.log", max_bytes=16 * 1024))
+    except OSError:
+        return False
+    return any(
+        marker in diagnostics.casefold()
+        for marker in (
+            "retrying sampling request",
+            "stream disconnected",
+            "connection reset by peer",
+        )
+    )
+
+
+def _record_stop(run, watchdog, observed_events, folder):
+    run.status = "stopped"
+    run.stop_reason = watchdog.reason
+    run.verified = False
+    run.error = watchdog.stop_message() or "Worker stopped."
+    if observed_events.reconnect_warning or _connection_retry_observed(folder):
+        run.error += " Codex connection retries were observed."
+    usage = observed_events.usage
+    if usage is None or usage.input_tokens is None or usage.output_tokens is None:
+        run.error += " Complete token usage was not reported."
+    run.error += " Partial files preserved; inspect the output and explicitly retry if needed."
+
+
+def _group_exited(pid):
+    # The group may briefly remain visible while the OS reaps killed children.
+    # Never signal a group after reaping its leader: its ID may be reused.
+    deadline = time.monotonic() + 2
+    while project_activity.group_alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+    return True
 
 
 def prior_thread_context(path, run, package, history):
@@ -80,6 +141,7 @@ def start_run(state, path, task, context=None):
     from codex_orchestrator.cycle_manager import require_active
 
     require_active(Path(state.source_file))
+    limits = worker_limits()
     check_source(state)
     state.require_current(path)
     validate_design(state.revisions[-1].design, state.source.brief, Path(state.project))
@@ -240,7 +302,7 @@ def start_run(state, path, task, context=None):
             _active[run.id] = stop
             worker = threading.Thread(
                 target=_worker,
-                args=(executable, state.project, folder, lock, stop, turn),
+                args=(executable, state.project, folder, lock, stop, turn, lease, limits),
                 daemon=True,
             )
             _workers[run.id] = worker
@@ -260,17 +322,21 @@ def start_run(state, path, task, context=None):
     return run
 
 
-def _worker(executable, project, folder, lock, stop, turn=None):
+def _worker(executable, project, folder, lock, stop, turn=None, lease=None, limits=None):
     run = Run.load(folder / "run.json")
     stage_project = project
     project = run.agent_worktree or project
     execution_branch = run.agent_branch or run.branch
     process = None
-    timer = None
+    watchdog = None
+    finalized = False
+    mismatched = False
+    group_exited = None
     spec, before, commands = None, None, []
     observed_events = turn.events if turn else TurnEvents()
     folder = folder.resolve()
     try:
+        idle, command_idle, hard = limits or worker_limits()
         if execution_branch:
             from codex_orchestrator.git_service import git
 
@@ -317,32 +383,15 @@ def _worker(executable, project, folder, lock, stop, turn=None):
             run.worker_pid = process.pid
             run.worker_started = project_activity.process_started(process.pid)
             run.save(folder / "run.json")
-            _processes[run.id] = process
-
-            def terminate():
-                if process.poll() is None:
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-
-            def monitor():
-                requested = stop.wait(RUN_TIMEOUT_SECONDS)
-                if process.poll() is None:
-                    if not requested:
-                        run.error = "Worker exceeded its execution time limit."
-                    stop.set()
-                    terminate()
-                    try:
-                        process.wait(timeout=TERMINATE_GRACE_SECONDS)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            os.killpg(process.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-
-            timer = threading.Thread(target=monitor, daemon=True)
-            timer.start()
+            watchdog = WorkerWatchdog(
+                process,
+                folder,
+                stop,
+                idle=idle,
+                command_idle=command_idle,
+                hard=hard,
+                grace=TERMINATE_GRACE_SECONDS,
+            )
             process.stdin.write(run.prompt)
             process.stdin.close()
             run.status = "running"
@@ -355,8 +404,9 @@ def _worker(executable, project, folder, lock, stop, turn=None):
                         event = json.loads(line)
                     except ValueError:
                         continue
-                    if not isinstance(event, dict):
+                    if not isinstance(event, dict) or not isinstance(event.get("type"), str):
                         continue
+                    watchdog.observe(event)
                     observed_events.observe(event)
                     if spec and (observed := observe_command(event)):
                         commands.append(observed)
@@ -365,8 +415,9 @@ def _worker(executable, project, folder, lock, stop, turn=None):
                         run.thread_id = observed_events.thread
                         run.save(folder / "run.json")
                         if not observed_events.matches(run.resume_thread_id):
+                            mismatched = True
                             run.error = "Codex returned a mismatched session. Retry fresh."
-                            terminate()
+                            stop.set()
                             break
                     item = event.get("item", {})
                     if (
@@ -383,22 +434,27 @@ def _worker(executable, project, folder, lock, stop, turn=None):
                         run.session_warning = observed_events.reconnect_warning
                     if event.get("type") in {"turn.failed", "error"} and observed_events.failed:
                         run.error = str(event.get("error", event.get("message", "Codex failed")))
-            code = process.wait()
-            if not observed_events.matches(run.resume_thread_id):
+            code = watchdog.wait()
+            if watchdog.reason and not mismatched and not observed_events.invalid_thread:
+                _record_stop(run, watchdog, observed_events, folder)
+            elif not observed_events.matches(run.resume_thread_id):
+                run.status = "failed"
                 run.error = "Codex did not confirm the exact requested session. Retry fresh."
-            run.status = (
-                "stopped"
-                if stop.is_set()
-                else (
+            else:
+                run.status = (
                     "completed"
                     if code == 0 and observed_events.completed and not run.error
                     else "failed"
                 )
-            )
             if run.status == "failed" and not run.error:
                 run.error = observed_events.reconnect_warning or (
                     f"Codex exited with code {code}; see diagnostics."
                 )
+            # The leader has exited. If another process in its group still
+            # exists, retain the lease rather than certify or integrate edits.
+            group_exited = _group_exited(process.pid)
+            if not group_exited:
+                raise ValueError("Worker process group remains active; inspect before retrying.")
             if (
                 execution_branch
                 and git(Path(project), "symbolic-ref", "--short", "HEAD") != execution_branch
@@ -406,26 +462,46 @@ def _worker(executable, project, folder, lock, stop, turn=None):
                 raise ValueError("Worker changed the stage branch; inspect the repository.")
             if spec and before:
                 finalize_worker(run, spec, before, project, folder, commands)
+                finalized = True
                 if run.agent_worktree and run.status == "completed":
                     from codex_orchestrator import agent_worktrees
 
                     agent_worktrees.integrate(stage_project, project, run, spec, folder, before)
     except Exception as exc:
-        run.status, run.error = "failed", str(exc)[:4000]
+        if watchdog and watchdog.reason and not watchdog.reaped.is_set():
+            _record_stop(run, watchdog, observed_events, folder)
+        else:
+            run.status, run.error = "failed", str(exc)[:4000]
     finally:
         try:
-            if process and process.poll() is None:
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
+            if process and process.returncode is None:
+                if watchdog:
+                    stop.set()
+                    watchdog.wait(stdout_closed=False)
+                else:
+                    # The process was launched but the monitor could not start.
+                    terminate_group(process, TERMINATE_GRACE_SECONDS, threading.Event())
                     process.wait(timeout=TERMINATE_GRACE_SECONDS)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
+        except (OSError, subprocess.TimeoutExpired):
+            run.status = "failed"
+            run.verified = False
         finally:
             try:
+                if group_exited is None:
+                    group_exited = process is None or (
+                        process.returncode is not None and _group_exited(process.pid)
+                    )
+                if not group_exited:
+                    run.status = "failed"
+                    run.verified = False
+                    run.error = "Worker process group remains active; inspect before retrying."
+                    if watchdog and watchdog.signal_denied:
+                        run.error += " The OS refused a process-group termination signal."
+                elif spec and before and not finalized and run.status == "stopped":
+                    try:
+                        finalize_worker(run, spec, before, project, folder, commands)
+                    except (OSError, ValueError):
+                        run.session_warning = "Could not save the interrupted worker audit."
                 run.token_usage = observed_events.usage
                 run.save(folder / "run.json")
                 if turn:
@@ -438,12 +514,15 @@ def _worker(executable, project, folder, lock, stop, turn=None):
                         run.save(folder / "run.json")
             finally:
                 stop.set()
-                # A checkpoint error must not orphan a lock once the child has exited.
-                if process is None or process.poll() is not None:
-                    lock.unlink(missing_ok=True)
+                # Release only after the owned process group is gone. Production
+                # workers use the exact lease, even if final checkpointing failed.
+                if group_exited:
+                    if lease:
+                        project_activity.release(stage_project, lease)
+                    else:
+                        lock.unlink(missing_ok=True)
                 with _guard:
                     _active.pop(run.id, None)
-                    _processes.pop(run.id, None)
                     _workers.pop(run.id, None)
 
 
@@ -523,13 +602,6 @@ def _shutdown():
     for stop in list(_active.values()):
         stop.set()
     workers = list(_workers.values())
-    for process in list(_processes.values()):
-        if process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-
     for worker in workers:
         if worker.ident is not None:
             worker.join(timeout=8)

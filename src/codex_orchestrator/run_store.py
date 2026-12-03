@@ -1,5 +1,7 @@
 """Validated run snapshots and bounded log reads, independent of UI and processes."""
 
+import os
+import stat
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -39,6 +41,7 @@ class Run(SessionData):
     context_bytes: int | None = None
     reused_context_files: int = 0
     error: str | None = None
+    stop_reason: Literal["user", "inactivity", "time_limit"] | None = None
     verified: bool = False
     verification_source: Literal["human", "automated"] | None = None
     worker_contract_version: Literal[1] | None = None
@@ -78,7 +81,10 @@ def read_tail(path: Path, *, max_bytes: int = 256 * 1024, lines: int = 60) -> li
     """Bound log previews in both disk IO and memory, including incomplete writes."""
     if max_bytes < 1 or lines < 1:
         raise ValueError("Tail limits must be positive.")
-    with path.open("rb") as stream:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError("Log preview requires a regular file.")
         stream.seek(0, 2)
         start = max(0, stream.tell() - max_bytes)
         stream.seek(start)

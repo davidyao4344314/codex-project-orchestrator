@@ -390,6 +390,15 @@ from the context snapshot, normalizes ownership and selects read-only for no-wri
 output-last-message paths; reports are validated locally before a new-contract run can complete.
 Legacy runs stay readable with additive defaults and do not gain invented evidence.
 
+`worker_watchdog` supervises the owned subprocess with monotonic idle and execution deadlines.
+New structured execution events reset the idle deadline. Duplicate events, malformed records,
+and reconnect warnings leave it unchanged. A reported running command has a longer idle
+allowance. Small progress checkpoints support read-only terminal inspection. A stopped turn
+retains audited partial files and records its reason without certifying outputs or scheduling
+another attempt. Missing completion usage remains unknown. Stop and timeout cleanup signals the
+owned process group before reaping its leader, and releases the matching lease only once the
+group is gone.
+
 `worker_audit` snapshots owned/context paths plus Git-visible dirt and observes final changes.
 It preserves pre-existing edits, excludes the run artifact directory, and bounds hashing/diffs.
 `worker_results` matches planned check IDs to actual completed command events and exit codes,

@@ -74,6 +74,8 @@ class TurnEvents:
         if not isinstance(event, dict):
             return
         kind = event.get("type")
+        if not isinstance(kind, str):
+            return
         if kind == "thread.started":
             identity = thread_id(event.get("thread_id"))
             if identity is None or (self.thread and self.thread != identity):
@@ -85,7 +87,11 @@ class TurnEvents:
             self.usage = TokenUsage.from_event(event.get("usage"))
         elif kind == "item.completed":
             item = event.get("item")
-            if isinstance(item, dict) and isinstance(item.get("id"), str):
+            if (
+                isinstance(item, dict)
+                and isinstance(item.get("id"), str)
+                and isinstance(item.get("type"), str)
+            ):
                 if item.get("type") in {"command_execution", "mcp_tool_call", "web_search"}:
                     self.tool_items.add(item["id"])
                 if item.get("type") == "command_execution":
