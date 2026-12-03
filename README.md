@@ -85,6 +85,9 @@ files, then explicitly type `retry` if appropriate. A retry rebuilds the approve
 task's context and reruns its required checks. A missing CLI usage receipt leaves
 that attempt's token consumption unknown; the observed cycle total is only a lower
 bound. Automatic replay could spend more unmeasured usage, so each retry is explicit.
+When chat runs through an open input pipe, the worker wait also returns on completion
+or stop without requiring another input line. Buffered commands and ordinary prompts
+share the same reader.
 
 ### Current limitations
 

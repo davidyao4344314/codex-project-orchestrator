@@ -74,10 +74,11 @@ def chat(
 ) -> None:
     """Talk to the organizer over a saved development cycle."""
     from codex_orchestrator.chat import run
+    from codex_orchestrator.terminal_input import pipe_stdin
     from codex_orchestrator.terminal_recording import record_terminal
 
     try:
-        with record_terminal(directory) if record else nullcontext():
+        with record_terminal(directory) if record else nullcontext(), pipe_stdin():
             run(project, directory, timeout=timeout)
     except (OSError, ValueError, CodexError) as exc:
         typer.echo(str(exc), err=True)
