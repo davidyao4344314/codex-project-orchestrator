@@ -114,6 +114,8 @@ longer waits. Automated fake-worker tests exercise short limits without a real m
 
 Inactivity describes what the local runner observed. A long interval without progress may be
 caused by silent reasoning, a slow command, or a connection problem.
+If the process group cannot be confirmed stopped, the project stays locked. Close the owning
+terminal and inspect remaining processes before explicitly recovering that lease.
 
 ## Artifacts and limits
 

@@ -111,6 +111,25 @@ def test_missing_lock_can_reconcile_but_unknown_launch_cannot(design):
     assert not execution.is_busy(state.project)
 
 
+def test_failed_worker_with_retained_lease_requires_explicit_recovery(design, monkeypatch):
+    state, path = design
+    run = unfinished(path)
+    run.status, run.error = "failed", "Worker process group remains active."
+    file = run_directory(path) / run.id / "run.json"
+    run.save(file)
+    stale_lease(state.project, run)
+    monkeypatch.setattr(project_activity, "group_alive", lambda pid: pid == run.worker_pid)
+    assert recovery.activity(state.project, path).status == "active"
+    with pytest.raises(ValueError, match="still active"):
+        recovery.recover_interrupted(path, run.id, confirmed=True)
+    monkeypatch.setattr(project_activity, "group_alive", lambda _: False)
+    assert recovery.activity(state.project, path).status == "recoverable"
+    before = file.read_bytes()
+    recovery.recover_interrupted(path, run.id, confirmed=True)
+    assert file.read_bytes() == before
+    assert not execution.is_busy(state.project)
+
+
 def test_resume_ai_review_commit_and_push_permission_without_side_effects(accepted, monkeypatch):
     project, path = accepted
     source = path.with_name("source.json")

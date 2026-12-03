@@ -46,7 +46,7 @@ def advance_tasks(path, stage_id, project, *, retry=False):
                 typer.echo(f"  Agent branch: {run.agent_branch}")
                 typer.echo(f"  Agent workspace: {run.agent_worktree}")
             try:
-                while execution.is_busy(project):
+                while execution.worker_active(run.id):
                     time.sleep(0.5)
             except KeyboardInterrupt:
                 execution.stop_run(run)

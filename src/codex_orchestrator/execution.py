@@ -54,6 +54,11 @@ def is_busy(project):
     return project_lock(project).exists()
 
 
+def worker_active(run_id):
+    with _guard:
+        return run_id in _active
+
+
 def worker_limits():
     def seconds(name, default):
         value = os.environ.get(name)

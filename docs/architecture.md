@@ -397,7 +397,9 @@ allowance. Small progress checkpoints support read-only terminal inspection. A s
 retains audited partial files and records its reason without certifying outputs or scheduling
 another attempt. Missing completion usage remains unknown. Stop and timeout cleanup signals the
 owned process group before reaping its leader, and releases the matching lease only once the
-group is gone.
+group is gone. If cleanup cannot establish that the group exited, the failed run retains its
+lease. Explicit recovery can release that lease after the owner and group are gone, while
+preserving the failed attempt's evidence and reason.
 
 `worker_audit` snapshots owned/context paths plus Git-visible dirt and observes final changes.
 It preserves pre-existing edits, excludes the run artifact directory, and bounds hashing/diffs.

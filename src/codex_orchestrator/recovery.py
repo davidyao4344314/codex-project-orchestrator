@@ -43,7 +43,8 @@ class InterruptedWork(SessionData):
 
 
 def activity(project: Path, path: Path) -> InterruptedWork:
-    unfinished = [r for r in runs(path) if r.status in {"starting", "running"}]
+    saved = runs(path)
+    unfinished = [r for r in saved if r.status in {"starting", "running"}]
     lease = project_activity.load(project)
     locked = execution.project_lock(project).exists()
     if lease and project_activity.owner_alive(lease):
@@ -57,6 +58,20 @@ def activity(project: Path, path: Path) -> InterruptedWork:
             status="unknown",
             reason="Legacy or unreadable lock. Inspect processes and the lock in your terminal.",
         )
+    if lease and lease.operation == "worker" and not unfinished:
+        # Failed cleanup may deliberately retain the matching worker lease.
+        # Preserve its terminal receipt, and require the same process checks
+        # and explicit recovery before releasing the lock.
+        retained = next(
+            (
+                r
+                for r in saved
+                if r.id == lease.run_id and r.status in {"failed", "stopped"} and not r.verified
+            ),
+            None,
+        )
+        if retained:
+            unfinished = [retained]
     for run in unfinished:
         if (
             run.id in execution._active
@@ -116,15 +131,22 @@ def recover_interrupted(path: Path, run_id: str, *, confirmed=False) -> None:
         try:
             folder = safe_folder(path, run_id)
             run = Run.load(folder / "run.json")
+            retained = (
+                lease is not None
+                and lease.operation == "worker"
+                and run.status in {"failed", "stopped"}
+                and not run.verified
+            )
             if (
-                run.status not in {"starting", "running"}
+                (run.status not in {"starting", "running"} and not retained)
                 or project_activity.alive(run.worker_pid)
                 or project_activity.group_alive(run.worker_pid)
             ):
                 raise ValueError("The run or worker changed. Check saved progress again.")
-            run.status, run.verified = "stopped", False
-            run.error = "Recovered worker. Partial files preserved; retry and rerun all checks."
-            run.save(folder / "run.json")
+            if not retained:
+                run.status, run.verified = "stopped", False
+                run.error = "Recovered worker. Partial files preserved; retry and rerun all checks."
+                run.save(folder / "run.json")
         finally:
             if acquired:
                 project_activity.release(project, acquired)

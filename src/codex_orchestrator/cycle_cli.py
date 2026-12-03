@@ -655,7 +655,6 @@ def deliver(
         cycle_manager.require_active(source)
         path = source.with_name(source.stem + ".design.json")
         state = DesignSession.load(path)
-        project = Path(state.project)
         if action == DeliveryAction.enable:
             stage_branches.enable(path, base)
         elif action == DeliveryAction.approve:
@@ -681,11 +680,11 @@ def deliver(
                     f"{run.reused_context_files} unchanged file references)"
                 )
             try:
-                while execution.is_busy(project):
+                while execution.worker_active(run.id):
                     time.sleep(0.5)
             except KeyboardInterrupt:
                 execution.stop_run(run)
-                while execution.is_busy(project):
+                while execution.worker_active(run.id):
                     time.sleep(0.5)
             finished = Run.load(folder / "run.json")
             typer.echo(f"Run status: {finished.status}")
