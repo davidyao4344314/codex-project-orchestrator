@@ -40,6 +40,7 @@ RUN_TIMEOUT_SECONDS = 30 * 60
 RUN_IDLE_TIMEOUT_SECONDS = 5 * 60
 RUN_COMMAND_IDLE_TIMEOUT_SECONDS = 10 * 60
 TERMINATE_GRACE_SECONDS = 5
+CLEANUP_GRACE_SECONDS = 10
 
 _guard = threading.Lock()
 _active = {}
@@ -107,10 +108,10 @@ def _record_stop(run, watchdog, observed_events, folder):
     run.error += " Partial files preserved; inspect the output and explicitly retry if needed."
 
 
-def _group_exited(pid):
+def _group_exited(pid, *, grace=CLEANUP_GRACE_SECONDS):
     # The group may briefly remain visible while the OS reaps killed children.
     # Never signal a group after reaping its leader: its ID may be reused.
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + grace
     while project_activity.group_alive(pid):
         if time.monotonic() >= deadline:
             return False
@@ -337,6 +338,7 @@ def _worker(executable, project, folder, lock, stop, turn=None, lease=None, limi
     finalized = False
     mismatched = False
     group_exited = None
+    capture_pending = False
     spec, before, commands = None, None, []
     observed_events = turn.events if turn else TurnEvents()
     folder = folder.resolve()
@@ -440,6 +442,7 @@ def _worker(executable, project, folder, lock, stop, turn=None, lease=None, limi
                     if event.get("type") in {"turn.failed", "error"} and observed_events.failed:
                         run.error = str(event.get("error", event.get("message", "Codex failed")))
             code = watchdog.wait()
+            run.worker_exit_code = code
             if watchdog.reason and not mismatched and not observed_events.invalid_thread:
                 _record_stop(run, watchdog, observed_events, folder)
             elif not observed_events.matches(run.resume_thread_id):
@@ -457,9 +460,12 @@ def _worker(executable, project, folder, lock, stop, turn=None, lease=None, limi
                 )
             # The leader has exited. If another process in its group still
             # exists, retain the lease rather than certify or integrate edits.
+            run.token_usage = observed_events.usage
             group_exited = _group_exited(process.pid)
             if not group_exited:
-                raise ValueError("Worker process group remains active; inspect before retrying.")
+                run.cleanup_pending = True
+                capture_pending = run.status == "completed" and bool(spec and before)
+                raise ValueError("Cleanup pending: worker process group remains active.")
             if (
                 execution_branch
                 and git(Path(project), "symbolic-ref", "--short", "HEAD") != execution_branch
@@ -499,7 +505,11 @@ def _worker(executable, project, folder, lock, stop, turn=None, lease=None, limi
                 if not group_exited:
                     run.status = "failed"
                     run.verified = False
-                    run.error = "Worker process group remains active; inspect before retrying."
+                    run.cleanup_pending = True
+                    run.error = (
+                        "Cleanup pending: worker process group remains active; "
+                        "inspect before retrying."
+                    )
                     if watchdog and watchdog.signal_denied:
                         run.error += " The OS refused a process-group termination signal."
                 elif spec and before and not finalized and run.status == "stopped":
@@ -517,6 +527,14 @@ def _worker(executable, project, folder, lock, stop, turn=None, lease=None, limi
                             "Could not save session metadata; inspect local history."
                         )
                         run.save(folder / "run.json")
+                if capture_pending:
+                    from codex_orchestrator.cleanup_recovery import capture_completion
+
+                    try:
+                        capture_completion(run, spec, before, project, folder)
+                    except (OSError, ValueError):
+                        run.session_warning = "Could not preserve a complete cleanup receipt."
+                    run.save(folder / "run.json")
             finally:
                 stop.set()
                 # Release only after the owned process group is gone. Production
