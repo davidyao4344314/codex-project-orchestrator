@@ -18,12 +18,14 @@ from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.design_validation import validate_design
 from codex_orchestrator.interactive import run_session, start_session
 from codex_orchestrator.models import PlanningMode, ProjectPlan
+from codex_orchestrator.network_cli import app as network_app
 from codex_orchestrator.planner import template_plan
 from codex_orchestrator.session import PlanningRoute, PlanningSession
 from codex_orchestrator.setup import ensure_codex
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 app.add_typer(cycle_app, name="cycle")
+app.add_typer(network_app, name="network")
 
 
 @app.callback()

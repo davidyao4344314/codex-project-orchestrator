@@ -15,6 +15,8 @@ terminal-logs/
 *.codex-sessions.lock
 *.codex-turns/
 *.token-budget.json
+*.network-access.json
+*.network-evidence.json
 *.compact-plans/
 *.pull-requests.json
 .env
