@@ -80,6 +80,13 @@ def combined_plan(source: Path, timeout: int = typer.Option(300, min=1)):
 
     try:
         source = source.resolve()
+        from codex_orchestrator.adaptive_plan import policy_path
+
+        if policy_path(source).exists():
+            from codex_orchestrator.adaptive_cli import plan_source
+
+            plan_source(source, timeout)
+            return
         cycle_manager.require_active(source)
         session = PlanningSession.load(source)
         if session.phase in {"intake", "planning"}:

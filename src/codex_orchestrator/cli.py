@@ -10,6 +10,7 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 
+from codex_orchestrator.adaptive_cli import app as adaptive_app
 from codex_orchestrator.codex import CodexError, codex_plan
 from codex_orchestrator.cycle_cli import app as cycle_app
 from codex_orchestrator.design import check_source, prepare_design, run_design
@@ -26,6 +27,7 @@ from codex_orchestrator.setup import ensure_codex
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 app.add_typer(cycle_app, name="cycle")
 app.add_typer(network_app, name="network")
+app.add_typer(adaptive_app, name="v2")
 
 
 @app.callback()

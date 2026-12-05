@@ -60,3 +60,36 @@ def test_expanded_file_ownership_blocks_approval(tmp_path):
     state.save(path)
     with pytest.raises(ValueError, match="expands"):
         design.approve_design(state, path)
+
+
+def test_v2_cli_prepares_direct_and_displays_handoffs(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from codex_orchestrator.cli import app
+
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(interactive, "ensure_codex", no_model)
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "v2",
+            "new",
+            str(project),
+            "--directory",
+            str(tmp_path / "plans"),
+            "--goal",
+            "Build counter",
+            "--file",
+            "counter.py",
+            "--check",
+            "Counter works",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    source = next(p for p in (tmp_path / "plans").glob("session-*.json") if p.name.count(".") == 1)
+    result = runner.invoke(app, ["v2", "plan", str(source)], input="y\n")
+    assert result.exit_code == 0, result.output
+    result = runner.invoke(app, ["v2", "status", str(source)])
+    assert result.exit_code == 0 and "counter.py" in result.output
