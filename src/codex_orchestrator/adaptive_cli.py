@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 
@@ -29,6 +29,7 @@ def new(
     file: Annotated[list[str] | None, typer.Option("--file")] = None,
     check: Annotated[list[str] | None, typer.Option("--check")] = None,
     complexity: Complexity | None = None,
+    testing: Literal["testbridge", "worker-evidence"] = "testbridge",
 ):
     """Record a supplied goal and route it locally without invoking AI."""
     try:
@@ -38,10 +39,12 @@ def new(
             files=file or [],
             checks=check or [],
             requested=complexity,
+            testing=testing,
         )
         source = adaptive_plan.create(project, directory, scope)
         policy = adaptive_plan.load(source)
         typer.echo(f"Adaptive route: {policy.decision.complexity}")
+        typer.echo(f"Testing policy: {policy.scope.testing}")
         typer.echo("\n".join(policy.decision.reasons))
         typer.echo(f"Session: {source}\nNext: orchestrator v2 plan '{source}'")
     except (OSError, ValueError, CodexError) as exc:
@@ -83,6 +86,7 @@ def status(source: Path):
         path = source.with_suffix(".design.json")
         result = {
             "route": policy.decision.model_dump(),
+            "testing_policy": policy.scope.testing,
             "checkpoint": recovery.inspect_project(source).model_dump(),
         }
         if path.exists():

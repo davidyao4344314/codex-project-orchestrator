@@ -140,6 +140,9 @@ def connect(project: Path, url: str):
 
 def _approved(path: Path, stage_id: str):
     state = DesignSession.load(path)
+    from codex_orchestrator.adaptive_testing import require_configured
+
+    require_configured(state, path, stage_id)
     from codex_orchestrator.cycle_manager import require_active
 
     require_active(Path(state.source_file))

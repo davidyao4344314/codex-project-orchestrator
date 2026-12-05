@@ -18,6 +18,7 @@ class RoutedScope(SessionData):
     files: list[str] = Field(default_factory=list, max_length=20)
     checks: list[str] = Field(default_factory=list, max_length=20)
     requested: Complexity | None = None
+    testing: Literal["testbridge", "worker-evidence"] = "testbridge"
 
 
 class RouteDecision(SessionData):

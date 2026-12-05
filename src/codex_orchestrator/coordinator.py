@@ -215,6 +215,9 @@ def accept_stage(path: Path, stage_id: str, evidence: str) -> None:
     if not evidence.strip():
         raise ValueError("Record review and manual-test evidence before accepting a stage.")
     state = _current(path)
+    from codex_orchestrator.adaptive_testing import require_configured
+
+    require_configured(state, path, stage_id)
     schedule = stage_schedule(path, stage_id)
     if schedule.status != "awaiting_stage_acceptance":
         raise ValueError("Every stage task needs accepted verification before stage acceptance.")

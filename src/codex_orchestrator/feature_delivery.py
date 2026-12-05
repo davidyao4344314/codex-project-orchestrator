@@ -132,6 +132,9 @@ def deliver_feature(
     stage = next((s for s in state.revisions[-1].design.stages if s.id == stage_id), None)
     if stage is None:
         raise ValueError("Unknown delivery stage.")
+    from codex_orchestrator.adaptive_testing import require_configured
+
+    require_configured(state, path, stage_id)
     project = Path(state.project)
     if execution.is_busy(project):
         raise ValueError("Wait for the active project operation to finish.")
