@@ -166,6 +166,24 @@ def launch(
     pytest.fail("Fake worker did not finish")
 
 
+def test_cleanup_grace_waits_for_delayed_group_exit(monkeypatch):
+    from codex_orchestrator import project_activity
+
+    checks = iter([True, True, False])
+    sleeps = []
+    monkeypatch.setattr(project_activity, "group_alive", lambda _: next(checks))
+    monkeypatch.setattr(execution.time, "sleep", sleeps.append)
+    assert execution._group_exited(123, grace=1)
+    assert len(sleeps) == 2
+
+
+def test_cleanup_grace_does_not_accept_unconfirmed_exit(monkeypatch):
+    from codex_orchestrator import project_activity
+
+    monkeypatch.setattr(project_activity, "group_alive", lambda _: True)
+    assert not execution._group_exited(123, grace=0)
+
+
 @pytest.mark.parametrize("changed", [False, True])
 def test_cleanup_pending_recovery_without_new_model(
     approved_session, technical_payload, monkeypatch, changed
