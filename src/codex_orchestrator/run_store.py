@@ -31,6 +31,9 @@ class Run(SessionData):
     agent_commit: str | None = None
     worker_pid: int | None = None
     worker_started: str | None = None
+    cleanup_pending: bool = False
+    worker_exit_code: int | None = None
+    cleanup_receipt_digest: str | None = None
     recovery_from: str | None = None
     feedback_id: str | None = None
     model: str | None = None
