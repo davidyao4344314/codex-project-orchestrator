@@ -85,6 +85,12 @@ files, then explicitly type `retry` if appropriate. A retry rebuilds the approve
 task's context and reruns its required checks. A missing CLI usage receipt leaves
 that attempt's token consumption unknown; the observed cycle total is only a lower
 bound. Automatic replay could spend more unmeasured usage, so each retry is explicit.
+If Codex reports that the account usage limit was reached, the organizer keeps
+the interrupted assignment and partial files. Once Codex usage is available again,
+reopen the same project and plans directory and type `resume` at the `You` prompt.
+This retries the interrupted assignment through the existing checks, without
+replanning completed stages. It does not poll, bypass, or reset the account limit;
+failed sessions may need a fresh Codex thread with a saved recovery brief.
 When chat runs through an open input pipe, the worker wait also returns on completion
 or stop without requiring another input line. Buffered commands and ordinary prompts
 share the same reader.
@@ -1662,6 +1668,8 @@ During execution you can type `progress`, `usage`, or `pause` (pause future
 dispatch after the current task).
 After a blocked task requests input, use `answer TASK_ID YOUR_DECISION`, then
 `retry`. Use `feedback TASK_ID DESCRIPTION` for a scoped correction.
+After a Codex usage-limit interruption, wait for usage to become available and
+type `resume` to retry the saved assignment.
 The existing testing, review, commit and merge approval prompts still apply.
 Use `next` after completing a cycle or `:save` to leave.
 
