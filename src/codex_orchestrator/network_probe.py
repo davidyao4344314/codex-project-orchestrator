@@ -3,6 +3,7 @@
 import hashlib
 import http.client
 import ipaddress
+import json
 import socket
 import ssl
 from html.parser import HTMLParser
@@ -32,6 +33,15 @@ class SourceObservation(SessionData):
     bytes_read: int = 0
     excerpt: str | None = None
     note: str
+    http_status: int | None = None
+    media_type: str | None = None
+    complete_response: bool | None = None
+    timeout_seconds: int | None = None
+    max_bytes: int | None = None
+    redirects_followed: bool | None = None
+    robots_allowed: bool | None = None
+    json_jobs_count: int | None = None
+    json_advertised_total: int | None = None
 
 
 def public_address(host):
@@ -173,6 +183,17 @@ def observe(url, *, transport=None, robots=None):
         if not robots[parsed.hostname].can_fetch(AGENT, url):
             raise ProbeError("robots.txt disallows this retrieval; no page request made.")
         body, media = transport(url)
+        jobs_count = advertised = None
+        if media == "application/json":
+            try:
+                payload = json.loads(body)
+            except (UnicodeError, ValueError):
+                payload = None
+            if isinstance(payload, dict) and isinstance(payload.get("jobs"), list):
+                jobs_count = len(payload["jobs"])
+                meta = payload.get("meta")
+                if isinstance(meta, dict) and type(meta.get("total")) is int:
+                    advertised = meta["total"]
         return SourceObservation(
             url=url,
             observed_at=observed_at,
@@ -181,6 +202,15 @@ def observe(url, *, transport=None, robots=None):
             bytes_read=len(body),
             excerpt=excerpt(body, media, url),
             note="TLS-verified public GET; bounded visible-text excerpt, not a complete page.",
+            http_status=200,
+            media_type=media,
+            complete_response=True,
+            timeout_seconds=TIMEOUT,
+            max_bytes=MAX_BODY,
+            redirects_followed=False,
+            robots_allowed=True,
+            json_jobs_count=jobs_count,
+            json_advertised_total=advertised,
         )
     except ProbeError as exc:
         return SourceObservation(url=url, observed_at=observed_at, status="blocked", note=str(exc))

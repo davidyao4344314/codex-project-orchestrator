@@ -53,3 +53,15 @@ def test_dns_failure_is_an_observed_blocker():
 
     result = network_probe.observe("https://example.com/jobs/", transport=unavailable)
     assert result.status == "blocked" and result.excerpt is None
+
+
+def test_json_receipt_preserves_complete_parse_counts():
+    def transport(url):
+        if url.endswith("robots.txt"):
+            return b"User-agent: *\nDisallow: /apply/\n", "text/plain"
+        return b'{"jobs":[{"title":"Intern"}],"meta":{"total":1}}', "application/json"
+
+    result = network_probe.observe("https://example.com/jobs/", transport=transport)
+    assert result.http_status == 200 and result.complete_response
+    assert result.media_type == "application/json" and not result.redirects_followed
+    assert result.json_jobs_count == result.json_advertised_total == 1

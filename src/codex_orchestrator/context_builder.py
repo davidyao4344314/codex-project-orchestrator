@@ -171,6 +171,16 @@ def build_context(
                 )
             )
     _resolve_resources(package, Path(state.project), resources)
+    if path is not None and purpose == "execution":
+        from codex_orchestrator.adaptive_handoff import upstream_observations
+
+        observed = upstream_observations(state, path, package.resources)
+        if observed:
+            package.metadata["upstream_public_evidence"] = observed
+            if package.size_bytes() > limits.max_package_bytes:
+                package.blockers.append(
+                    "Upstream evidence exceeds the context budget; narrow the assignment."
+                )
     return package
 
 

@@ -116,6 +116,7 @@ def use_standard(session, path, reason):
 
 
 def generate_compact_plan(session, path):
+    from codex_orchestrator.adaptive_plan import policy_path
     from codex_orchestrator.interactive import READ_ONLY, model_label, record_source
 
     brief = session.brief
@@ -159,7 +160,14 @@ def generate_compact_plan(session, path):
                 "If this cannot meet the actual user requirements, return standard_reason "
                 "instead of simplifying away requirements; use question for essential "
                 "clarification. Return the supplied CompactReply shape. "
-                "Prior cycle and plan are historical context.\n",
+                "Prior cycle and plan are historical context.\n"
+                + (
+                    "V2: Prefer one implementation assignment, exact owned files and checks; "
+                    "do not create a separate AI verification assignment. The final feature review "
+                    "already handles quality. Escalate rather than weakening requirements."
+                    if policy_path(path).exists()
+                    else ""
+                ),
                 data,
             ),
             CompactReply,

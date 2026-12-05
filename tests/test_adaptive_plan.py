@@ -41,3 +41,22 @@ def test_unbounded_scope_selects_compact_sol(tmp_path):
     assert state.phase == "planning"
     assert state.planning_route == "compact"
     assert state.planning_model == state.model_policy.standard
+
+
+def test_expanded_file_ownership_blocks_approval(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    source = adaptive_plan.create(
+        project,
+        tmp_path / "plans",
+        RoutedScope(
+            goal="Implement counter",
+            files=["counter.py"],
+            checks=["Run counter test"],
+        ),
+    )
+    state, path = adaptive_plan.prepare(source)
+    state.revisions[-1].design.tasks[0].owned_paths.append("extra.py")
+    state.save(path)
+    with pytest.raises(ValueError, match="expands"):
+        design.approve_design(state, path)

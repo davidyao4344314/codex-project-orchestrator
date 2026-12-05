@@ -305,6 +305,17 @@ def _generate_design(state, output, timeout, data, turn):
             " The supplied brief is the proposed scope for joint human approval. "
             "Do not treat either the requirements or this design as accepted yet."
         )
+    from codex_orchestrator.adaptive_plan import policy_path
+
+    if policy_path(Path(state.source_file)).exists():
+        instructions += (
+            " V2: minimize handoffs and stages; prefer one builder per independently "
+            "deliverable feature. Worker checks and deterministic public-source receipts "
+            "are evidence; do not assign a separate AI merely to repeat them. "
+            "Use a dedicated verification assignment only for a distinct risk or interface. "
+            "An independent publication review already happens after feature testing. "
+            "Include only the exact producer summaries and files actually required."
+        )
     from codex_orchestrator.reasoning_policy import effort_for
 
     effort = effort_for(
@@ -458,6 +469,12 @@ def approve_design(state: DesignSession, output: Path) -> None:
     if blockers:
         raise ValueError("Required context must be resolved before approval. " + " ".join(blockers))
     validate_design(current, state.source.brief, Path(state.project))
+    from codex_orchestrator.adaptive_plan import policy_path
+
+    if policy_path(Path(state.source_file)).exists():
+        from codex_orchestrator.adaptive_handoff import validate_assignment_plan
+
+        validate_assignment_plan(state)
     if source.phase == "review":
         from codex_orchestrator.interactive import approve_plan
 
