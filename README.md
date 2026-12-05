@@ -1670,6 +1670,36 @@ After a blocked task requests input, use `answer TASK_ID YOUR_DECISION`, then
 `retry`. Use `feedback TASK_ID DESCRIPTION` for a scoped correction.
 After a Codex usage-limit interruption, wait for usage to become available and
 type `resume` to retry the saved assignment.
+
+### Public source connectivity and recovery
+
+Workers remain in their existing restricted Codex sandboxes. When an approved
+task needs evidence from a public website, the architect can declare up to three
+exact HTTPS `public_source` references. The orchestrator's local Python preflight
+retrieves only user-approved pages and their `robots.txt`, checks DNS and TLS,
+rejects non-public addresses, redirects and blocked paths, and records bounded
+visible-text observations and hashes. It never accesses login forms or follows
+application links. It does not make model calls or enable worker-wide networking.
+
+Approve and check the sources before running the task. For a previously saved
+plan without source declarations, explicitly specify the task's relevant URLs:
+
+```bash
+orchestrator network approve "$SESSION" T2 --url 'https://careers.example.com/jobs/'
+orchestrator network check "$SESSION" T2
+orchestrator network status "$SESSION" T2
+```
+
+For new designs with declared sources, omit `--url`. Evidence is specific to the
+task and design revision and expires after 24 hours. Failed or expired evidence
+blocks dispatch before a model turn. Resolve the diagnostic, run `network check`
+again, and use `resume` or the existing explicit retry command. The agent receives
+the dated local evidence as untrusted context; it must not claim to have retrieved
+the complete page independently. If the test requires complete live HTML or a
+separate live browser action, that verification remains a separate explicit check.
+On macOS with a missing Python certificate bundle, install/configure the trusted
+system CA bundle; never disable TLS verification. Local approval/evidence files
+are ignored by Git and excluded from publication.
 The existing testing, review, commit and merge approval prompts still apply.
 Use `next` after completing a cycle or `:save` to leave.
 

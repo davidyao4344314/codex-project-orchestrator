@@ -80,3 +80,29 @@ def test_connectivity_failure_blocks_context_then_retry_supplies_observation(des
     )
     # Other tasks and ordinary runs do not receive any network authority.
     assert network_access.load_evidence(path).receipts.keys() == {task.id}
+
+
+def test_declared_source_blocks_actual_dispatch_before_model_call(design, monkeypatch):
+    from codex_orchestrator import execution
+    from codex_orchestrator.design_models import ContextReference
+    from codex_orchestrator.stage_review import review_stage
+
+    state, path = design
+    task = state.revisions[-1].design.tasks[0]
+    task.context.append(
+        ContextReference(
+            kind="public_source",
+            reference=URL,
+            reason="Verify listing",
+            required=True,
+            missing_action="Approve and check source.",
+        )
+    )
+    state.phase, state.approved_revision = "approved", 1
+    state.save(path)
+    review_stage(state, path, task.stage_id, "", approved=True)
+    monkeypatch.setattr(execution, "find_codex", lambda: "fake-codex")
+    monkeypatch.setattr(execution, "begin_turn", lambda *a, **kw: pytest.fail("Unexpected turn"))
+    with pytest.raises(ValueError, match="needs source approval"):
+        execution.start_run(state, path, task)
+    assert not execution.project_lock(state.project).exists()

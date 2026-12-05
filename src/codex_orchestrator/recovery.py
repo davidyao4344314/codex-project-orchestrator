@@ -286,6 +286,19 @@ def inspect_project(source: Path, design_path: Path | None = None) -> ResumeSnap
                         "Codex usage limit reached. Work is saved. When usage is available again, "
                         "type resume in the organizer or explicitly retry this assignment."
                     )
+                elif (
+                    run.status != "completed"
+                    and run.error
+                    and (
+                        "dns resolution" in run.error.casefold()
+                        or "network access" in run.error.casefold()
+                    )
+                ):
+                    snapshot.next_action = (
+                        "Public source retrieval may need a local preflight. Use orchestrator "
+                        "network approve and network check for this task, then resume. "
+                        "Inspect the saved failure before retrying."
+                    )
                 return snapshot
         if schedule.status == "accepted":
             snapshot.status, snapshot.next_action = (

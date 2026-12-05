@@ -19,6 +19,7 @@ later integrations.
 | Assignment context | `assignment_context`, `context_builder`, `context_models`, `context_files`, `context_handoffs` | Resolve bounded, versioned task packages without inference or UI imports |
 | Read-only Codex adapter | `codex`, `setup`, `explain` | CLI discovery/auth setup, structured responses, explanations |
 | Conversation management | `session_manager`, `usage_report` | Scoped thread bindings, turn receipts, read-only usage aggregation |
+| Public-source preflight | `network_contract`, `network_access`, `network_probe`, `network_cli` | Explicit revision/task-scoped approval, deterministic bounded HTTPS observations, offline dispatch gate |
 | Execution coordinator | `coordinator`, `coordination_store`, `coordinator_view` | Explicit dispatch, pause/resume, stage schedules and acceptance checkpoints |
 | Worker layer | `worker_models`, `worker_profiles`, `worker_runtime`, `worker_results`, `worker_audit`, `worker_view` | Role-specific execution contracts, reports, observed evidence and review display |
 | Execution adapter | `execution` | Start/stop Codex, project writer lock, timeout, prerequisites, verification |
