@@ -98,7 +98,10 @@ def activity(project: Path, path: Path) -> InterruptedWork:
             status="recoverable",
             lease_token=lease.token if lease else None,
             run_id=unfinished[0].id,
-            reason="No owner or worker was found. Inspect edits, then recover explicitly.",
+            reason=(
+                "No owner or worker was found. Inspect edits, then recover explicitly "
+                f"with run ID {unfinished[0].id}."
+            ),
         )
     if locked:
         return InterruptedWork(
@@ -147,6 +150,20 @@ def recover_interrupted(path: Path, run_id: str, *, confirmed=False) -> None:
                 run.status, run.verified = "stopped", False
                 run.error = "Recovered worker. Partial files preserved; retry and rerun all checks."
                 run.save(folder / "run.json")
+            elif run.cleanup_pending:
+                from codex_orchestrator.cleanup_recovery import recover_completion
+
+                try:
+                    recover_completion(state, path, run, folder)
+                except (OSError, ValueError, CodexError, StopIteration):
+                    # Never turn incomplete or changed evidence into a passed task.
+                    run = Run.load(folder / "run.json")
+                    run.cleanup_pending = False
+                    run.status, run.verified = "failed", False
+                    run.error = (
+                        "Cleanup resolved; saved completion could not be audited. Retry explicitly."
+                    )
+                    run.save(folder / "run.json")
         finally:
             if acquired:
                 project_activity.release(project, acquired)
