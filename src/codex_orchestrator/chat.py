@@ -295,7 +295,8 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
                         default=None,
                     )
                 if finished:
-                    typer.echo(f"Organizer: {finished.task_id} — {finished.status}")
+                    label = "cleanup pending" if finished.cleanup_pending else finished.status
+                    typer.echo(f"Organizer: {finished.task_id} — {label}")
                     typer.echo(
                         worker_model_summary(
                             finished.model,

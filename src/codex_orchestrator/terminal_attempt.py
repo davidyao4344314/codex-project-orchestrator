@@ -73,6 +73,10 @@ def attempt_status_lines(
         lines.append(f"Stop reason · {reason}")
     if run.error:
         lines.append(f"Run error · {run.error}")
+    if run.cleanup_pending:
+        lines.append(
+            "Cleanup pending · exit the organizer, then recover explicitly; do not retry yet."
+        )
     if run.status == "stopped" and run.token_usage is None:
         lines.append("Token usage unknown for this stopped attempt (no CLI usage receipt).")
     return tuple(_preview(line, 1024) for line in lines)

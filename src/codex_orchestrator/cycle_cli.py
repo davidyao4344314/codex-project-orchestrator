@@ -792,5 +792,11 @@ def deliver(
                     "Have you inspected partial work and stopped external writers?"
                 ),
             )
+            from codex_orchestrator.recovery_brief import safe_folder
+
+            recovered = Run.load(safe_folder(path, run_id) / "run.json")
+            typer.echo(f"Recovered {run_id}: {recovered.status}. No model call.")
+            if recovered.error:
+                typer.echo(recovered.error)
     except (OSError, ValueError, CodexError) as exc:
         fail(exc)
