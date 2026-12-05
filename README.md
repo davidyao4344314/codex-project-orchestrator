@@ -1279,7 +1279,9 @@ codex exec --json 'Implement the same approved task' > /tmp/direct-codex.jsonl
 ```
 
 Select that JSONL file in the right panel. Compare runs with the same starting
-code, scope and acceptance criteria. Both panels show input, cached and uncached
+code, scope and acceptance criteria. A grouped bar chart above the panels
+compares observed counters for each run; unavailable counters are omitted.
+Both panels show input, cached and uncached
 input, output, reasoning output, total tokens and available coverage. Session
 rollouts use the latest cumulative snapshot, not the sum of repeated snapshots.
 Missing counters are unknown, and a partial total is not a complete measurement.

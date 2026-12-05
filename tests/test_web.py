@@ -25,6 +25,7 @@ def test_usage_comparison_without_baseline(approved_session, monkeypatch):
     assert not app.exception
     assert [metric.value for metric in app.metric] == ["Unknown", "Unknown"]
     assert any("no baseline is assumed" in notice.value for notice in app.info)
+    assert any("No recorded token measurements" in notice.value for notice in app.info)
 
 
 def test_usage_comparison_displays_recorded_counts(approved_session, monkeypatch):
@@ -50,6 +51,18 @@ def test_usage_comparison_displays_recorded_counts(approved_session, monkeypatch
     app.radio[0].set_value("Usage comparison").run()
     assert not app.exception
     assert [metric.value for metric in app.metric] == ["120", "50"]
+    assert len(app.get("vega_lite_chart")) == 1
+
+
+def test_comparison_chart_preserves_unknown_and_zero():
+    from codex_orchestrator.usage_view import comparison_rows
+
+    managed = {"token_totals": {"input_tokens": None, "cached_input_tokens": 0}}
+    direct = {"token_totals": {"total_tokens": 500}}
+    assert comparison_rows(managed, direct) == [
+        {"Run": "Orchestrator", "Counter": "Cached input", "Tokens": 0},
+        {"Run": "Regular Codex", "Counter": "Total", "Tokens": 500},
+    ]
 
 
 @pytest.mark.parametrize(

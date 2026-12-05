@@ -19,6 +19,39 @@ def display_tokens(value):
     return "Unknown" if value is None else f"{value:,}"
 
 
+def comparison_rows(managed, normal=None):
+    """Plot only observed counters; an unavailable measurement is not a zero bar."""
+    return [
+        {"Run": label, "Counter": counter, "Tokens": value}
+        for label, group in (("Orchestrator", managed), ("Regular Codex", normal))
+        if group is not None
+        for counter, key in FIELDS
+        if (value := group["token_totals"].get(key)) is not None
+    ]
+
+
+def comparison_chart(managed, normal):
+    st.markdown("### Observed tokens by run")
+    rows = comparison_rows(managed, normal)
+    if not rows:
+        st.info("No recorded token measurements to graph yet.")
+        return
+    st.bar_chart(
+        rows,
+        x="Counter",
+        y="Tokens",
+        color="Run",
+        stack=False,
+        sort=False,
+        height=340,
+        alt="Grouped bars comparing observed token counters for Orchestrator and Regular Codex.",
+    )
+    st.caption(
+        "Missing counters are omitted. Partial measurements may undercount a run; "
+        "check coverage in the tables below. Counters overlap and should not be added together."
+    )
+
+
 def usage_panel(group, *, snapshot=False):
     totals = group["token_totals"]
     coverage = group["token_coverage_turns"]
@@ -47,6 +80,8 @@ def usage_view(source):
     st.caption(
         "Compare the same task and scope for a fair benchmark. No model calls are made here."
     )
+    chart = st.container()
+    result = None
     managed, normal = st.columns(2)
     with managed:
         st.markdown("### Orchestrator")
@@ -75,6 +110,8 @@ def usage_view(source):
             else:
                 st.caption(result["format"])
                 usage_panel(result, snapshot=result["coverage_unit"] == "snapshot")
+    with chart:
+        comparison_chart(report["total"], result)
     st.caption(
         "Cached input is part of input; reasoning output is part of output. "
         "Totals are input + output, not account quota, billing, or a savings guarantee."
