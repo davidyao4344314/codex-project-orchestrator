@@ -162,7 +162,12 @@ def review_payload(path: Path, reviewed: git.GitPreview) -> str:
 
 
 def run_review(
-    path: Path, reviewed: git.GitPreview, *, publish=False, message="Implement reviewed stage"
+    path: Path,
+    reviewed: git.GitPreview,
+    *,
+    publish=False,
+    message="Implement reviewed stage",
+    force=False,
 ) -> store.ReviewRecord:
     if publish:
         raise ValueError(
@@ -172,6 +177,9 @@ def run_review(
     with git.writer(project):
         policy = store.load_policy(path)
         state = DesignSession.load(path)
+        from codex_orchestrator.adaptive_plan import policy_path
+
+        adaptive = policy_path(Path(state.source_file)).exists()
         reviewer_model = policy.reviewer_model
         if state.model_policy and not store.policy_path(path).exists():
             complex_stage = any(
@@ -186,6 +194,14 @@ def run_review(
         current = git._preview(path, reviewed.stage_id, reviewed.paths)
         if current.fingerprint != reviewed.fingerprint:
             raise ValueError("Files or evidence changed. Build a new preview.")
+        if adaptive and not force:
+            previous = store.latest_reviewer(path, reviewed.stage_id)
+            if (
+                previous
+                and previous.fingerprint == reviewed.fingerprint
+                and previous.result.decision == "approved"
+            ):
+                return store.require_reviewer(path, reviewed.stage_id, reviewed.fingerprint)
         payload = review_payload(path, reviewed)
         # Invalidate an earlier reviewer approval even if this attempt errors or times out.
         pending = store.ReviewRecord(
@@ -236,6 +252,14 @@ def run_review(
             "Only approve when the selected changes meet scope and have adequate evidence. "
             "Return the supplied structured decision schema.\n" + payload
         )
+        if adaptive:
+            prompt = (
+                "V2 feature review: evaluate code quality and whether the recorded checks cover "
+                "the approved behavior. Treat a current TestBridge receipt and matched command "
+                "observations as evidence; do not repeat deterministic checks or public-source "
+                "fetches solely to reproduce recorded facts. Flag genuinely missing coverage, "
+                "contradictions and defects. Preserve all publication gates.\n" + prompt
+            )
         if len(prompt.encode("utf-8")) > MAX_REVIEW_BYTES:
             raise ValueError("Actual review prompt exceeds 256 KiB. Narrow the reviewed stage.")
         with managed_turn(

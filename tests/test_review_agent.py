@@ -64,6 +64,31 @@ def test_separate_readonly_review_records_input_model_and_evidence(accepted, mon
     assert not git.git(project, "rev-parse", "--verify", "HEAD", optional=True)
 
 
+def test_v2_reuses_exact_review_but_keeps_explicit_reapproval(accepted, monkeypatch):
+    from pathlib import Path
+
+    from codex_orchestrator.adaptive_plan import AdaptivePolicy, policy_path
+    from codex_orchestrator.adaptive_router import RouteDecision, RoutedScope
+    from codex_orchestrator.design_models import DesignSession
+
+    project, path = accepted
+    state = DesignSession.load(path)
+    AdaptivePolicy(
+        project=str(project),
+        scope=RoutedScope(goal="Counter", testing="worker-evidence"),
+        decision=RouteDecision(complexity="medium", reasons=["Fixture"]),
+    ).save(policy_path(Path(state.source_file)))
+    calls = fake_reviewer(monkeypatch)
+    preview = git.preview(path, "core")
+    first = agent.run_review(path, preview)
+    second = agent.run_review(path, preview)
+    assert first.id == second.id and len(calls) == 1
+    assert "V2 feature review" in calls[0][0]
+    third = agent.run_review(path, preview, force=True)
+    assert third.id != first.id and len(calls) == 2
+    assert not git.publication_path(path).exists()
+
+
 def test_review_cannot_publish_even_with_legacy_opt_in(accepted, monkeypatch):
     _, path = accepted
     fake_reviewer(monkeypatch)

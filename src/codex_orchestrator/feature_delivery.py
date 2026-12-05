@@ -224,7 +224,7 @@ def deliver_feature(
     github_pr.preflight_branch(state, path, stage_id, preview.head)
     review = review_store.latest_reviewer(path, stage_id)
     if retry_review or review is None or review.fingerprint != preview.fingerprint:
-        review = review_agent.run_review(path, preview)
+        review = review_agent.run_review(path, preview, force=retry_review)
     elif review.input_id == review.id:
         typer.echo("Review was interrupted. Resume with --retry-review to request another review.")
         return
