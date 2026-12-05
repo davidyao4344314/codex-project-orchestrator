@@ -16,6 +16,17 @@ def text_input(app, label):
     return next(item for item in app.text_input if item.label == label)
 
 
+def test_usage_comparison_without_baseline(approved_session, monkeypatch):
+    source_path, _ = approved_session
+    monkeypatch.setenv("ORCHESTRATOR_PLANS", str(source_path.parent))
+    app = AppTest.from_file(web.__file__, default_timeout=10).run()
+    button(app, "sample · approved").click().run()
+    app.radio[0].set_value("Usage comparison").run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric] == ["Unknown", "Unknown"]
+    assert any("no baseline is assumed" in notice.value for notice in app.info)
+
+
 @pytest.mark.parametrize(
     "sample_button, project_name",
     [("Try sample project", "Reading list"), ("Try worker test project", "Worker smoke")],

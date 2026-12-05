@@ -40,6 +40,7 @@ from codex_orchestrator.interactive import (
 from codex_orchestrator.recovery_view import resume_panel, select_resume
 from codex_orchestrator.selection import selection_menu
 from codex_orchestrator.session import PlanningSession
+from codex_orchestrator.usage_view import usage_view
 from codex_orchestrator.web_widgets import bullet_list
 from codex_orchestrator.workflow_view import workflow_view
 
@@ -477,7 +478,13 @@ def main():
         resume_panel(path, action)
         view = st.radio(
             "Stage",
-            ["Dashboard", "Requirements", "Technical design", "Agent workspace"],
+            [
+                "Dashboard",
+                "Requirements",
+                "Technical design",
+                "Agent workspace",
+                "Usage comparison",
+            ],
             horizontal=True,
             label_visibility="collapsed",
             key=f"view_{path.name}",
@@ -488,6 +495,8 @@ def main():
             dashboard(session, path, action, workspace_only=True)
         elif view == "Requirements":
             requirement_view(session, path)
+        elif view == "Usage comparison":
+            usage_view(path)
         else:
             design_view(session, path)
     except (OSError, ValueError) as exc:
