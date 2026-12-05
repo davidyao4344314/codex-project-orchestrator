@@ -121,16 +121,31 @@ def check_source(state: DesignSession) -> PlanningSession:
 
 
 def draft_source(path: Path) -> PlanningSession:
+    from codex_orchestrator.compact_planning import (
+        CompactProposal,
+        projection,
+        proposal_path,
+        validate_compact,
+    )
     from codex_orchestrator.scope_outline import is_outline
 
     source = PlanningSession.load(path)
-    if (
-        source.phase != "review"
-        or not source.revisions
-        or not is_outline(source.revisions[-1].plan, source.revisions[-1].brief)
-        or not Path(source.project).is_dir()
-    ):
+    if source.phase != "review" or not source.revisions or not Path(source.project).is_dir():
         raise CodexError("Combined planning requires a complete local scope outline.")
+    revision = source.revisions[-1]
+    if not is_outline(revision.plan, revision.brief):
+        file = proposal_path(path, revision, len(source.revisions))
+        if not file.exists():
+            raise CodexError("Combined planning requires an outline or matching compact proposal.")
+        proposal = CompactProposal.load(file)
+        if (
+            proposal.source_file != str(path.resolve())
+            or proposal.project != str(Path(source.project).resolve())
+            or proposal.revision_digest != source_digest(revision)
+            or projection(proposal.design) != revision.plan
+        ):
+            raise CodexError("Saved compact proposal does not match the pending requirements.")
+        validate_compact(proposal.design, revision.brief, Path(source.project))
     return source
 
 

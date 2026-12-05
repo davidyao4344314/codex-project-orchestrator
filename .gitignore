@@ -17,6 +17,7 @@ terminal-logs/
 *.token-budget.json
 *.network-access.json
 *.network-evidence.json
+*.adaptive.json
 *.compact-plans/
 *.pull-requests.json
 .env

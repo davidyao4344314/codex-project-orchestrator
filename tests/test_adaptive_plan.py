@@ -1,0 +1,43 @@
+import pytest
+
+from codex_orchestrator import adaptive_plan, design, interactive
+from codex_orchestrator.adaptive_router import RoutedScope
+from codex_orchestrator.session import PlanningSession
+
+
+def no_model(*args, **kwargs):
+    pytest.fail("Unexpected planning model call")
+
+
+def test_simple_scope_uses_one_local_assignment(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(interactive, "ensure_codex", no_model)
+    monkeypatch.setattr(design, "generate_design", no_model)
+    source = adaptive_plan.create(
+        project,
+        tmp_path / "plans",
+        RoutedScope(
+            goal="Implement counter",
+            files=["counter.py", "test_counter.py"],
+            checks=["python -m pytest -q test_counter.py"],
+        ),
+    )
+    state, path = adaptive_plan.prepare(source)
+    assert state.phase == "review" and len(state.revisions) == 1
+    (task,) = state.revisions[-1].design.tasks
+    assert task.owned_paths == ["counter.py", "test_counter.py"]
+    assert state.revisions[-1].elapsed_seconds == 0
+    design.approve_design(state, path)
+    assert PlanningSession.load(source).phase == "approved"
+    assert adaptive_plan.prepare(source)[0].phase == "approved"
+
+
+def test_unbounded_scope_selects_compact_sol(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    source = adaptive_plan.create(project, tmp_path / "plans", RoutedScope(goal="Build a counter"))
+    state = PlanningSession.load(source)
+    assert state.phase == "planning"
+    assert state.planning_route == "compact"
+    assert state.planning_model == state.model_policy.standard
