@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 MAX_SOURCES = 3
 _HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}")
-_PUBLIC_QUERY = {"page", "offset", "limit", "sort", "sortColumn", "sortDirection"}
+_PUBLIC_QUERY = {"page", "offset", "limit", "sort", "sortColumn", "sortDirection", "locale"}
 
 
 def validate_public_url(url: str) -> str:
@@ -13,6 +13,8 @@ def validate_public_url(url: str) -> str:
 
     if not isinstance(url, str) or len(url) > 512 or any(ord(c) < 33 for c in url):
         raise ValueError("Provide a short public HTTPS URL without whitespace.")
+    if not url.isascii() or "\\" in url:
+        raise ValueError("Use a canonical ASCII HTTPS URL.")
     parsed = urlsplit(url)
     host = parsed.hostname or ""
     if (
