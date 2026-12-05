@@ -27,6 +27,31 @@ def test_usage_comparison_without_baseline(approved_session, monkeypatch):
     assert any("no baseline is assumed" in notice.value for notice in app.info)
 
 
+def test_usage_comparison_displays_recorded_counts(approved_session, monkeypatch):
+    from io import BytesIO
+
+    from codex_orchestrator.session_manager import begin_turn
+
+    source_path, _ = approved_session
+    turn = begin_turn(source_path, source_path.parent, "requirements", None, "test-boundary")
+    turn.prepare("test prompt")
+    turn.events.observe(
+        {
+            "type": "turn.completed",
+            "usage": {"input_tokens": 100, "cached_input_tokens": 50, "output_tokens": 20},
+        }
+    )
+    turn.finish("completed")
+    uploaded = BytesIO(b'{"type":"turn.completed","usage":{"input_tokens":40,"output_tokens":10}}')
+    monkeypatch.setattr("streamlit.file_uploader", lambda *args, **kwargs: uploaded)
+    monkeypatch.setenv("ORCHESTRATOR_PLANS", str(source_path.parent))
+    app = AppTest.from_file(web.__file__, default_timeout=10).run()
+    button(app, "sample · approved").click().run()
+    app.radio[0].set_value("Usage comparison").run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric] == ["120", "50"]
+
+
 @pytest.mark.parametrize(
     "sample_button, project_name",
     [("Try sample project", "Reading list"), ("Try worker test project", "Worker smoke")],
