@@ -1257,6 +1257,38 @@ local session files and are separated by assignment and design revision.
 
 See [browser testing instructions](docs/web-testing.md) for expected results.
 
+### Compare token usage with regular Codex
+
+Run `orchestrator web`, open [the local dashboard](http://127.0.0.1:8501),
+select a saved project, and choose **Usage comparison**. The two panels show:
+
+- **Orchestrator:** recorded usage for the selected cycle, including its archived
+  deliveries and managed planning, implementation and review turns.
+- **Regular Codex:** observed usage from a single JSONL log you explicitly select.
+  Use a regular Codex CLI `--json` export or an existing desktop session rollout
+  (typically under `~/.codex/sessions/`). Select a log for direct Codex work,
+  not an orchestrator-managed thread. The import does not launch Codex or save
+  the log in the project. Logs can contain private conversation and code content;
+  only select your own intended log on the local dashboard.
+
+For a new direct-Codex benchmark, you may run the following from a separate
+copy of the same starting project (this command consumes Codex usage):
+
+```bash
+codex exec --json 'Implement the same approved task' > /tmp/direct-codex.jsonl
+```
+
+Select that JSONL file in the right panel. Compare runs with the same starting
+code, scope and acceptance criteria. Both panels show input, cached and uncached
+input, output, reasoning output, total tokens and available coverage. Session
+rollouts use the latest cumulative snapshot, not the sum of repeated snapshots.
+Missing counters are unknown, and a partial total is not a complete measurement.
+The panels compare observed tokens, not subscription quota or billing. Cached
+input and reasoning output are subsets and are never added twice.
+
+If your cycle files are in a different plans directory, launch the dashboard with
+`ORCHESTRATOR_PLANS=/absolute/path/to/plans orchestrator web` instead.
+
 ## Implementation and Codex chats
 
 Approve the technical design and the chosen stage's plan, then choose Start implementation.
