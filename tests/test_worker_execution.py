@@ -98,7 +98,15 @@ print(json.dumps({"type":"turn.completed","usage":{
 """
 
 
-def launch(approved_session, technical_payload, monkeypatch, area, mode="completed", policy=None):
+def launch(
+    approved_session,
+    technical_payload,
+    monkeypatch,
+    area,
+    mode="completed",
+    policy=None,
+    allow_cleanup=False,
+):
     source, _ = approved_session
     if policy:
         from codex_orchestrator.session import PlanningSession
@@ -125,6 +133,11 @@ def launch(approved_session, technical_payload, monkeypatch, area, mode="complet
     state.save(path)
     review_stage(state, path, "core", "", approved=True)
     subprocess.run(["git", "init", "-q", str(path.parent)], check=True)
+    if allow_cleanup:
+        # Production cycle checkpoints live outside the target project (or are ignored).
+        (path.parent / ".git/info/exclude").write_text(
+            "*.codex-sessions.json\n*.codex-sessions.lock\n*.codex-turns/\n"
+        )
     script = path.parent / "fake_worker.py"
     script.write_text(FAKE_CODEX.replace("mode = MODE", f"mode = {mode!r}"))
     real_popen = execution.subprocess.Popen
@@ -143,11 +156,51 @@ def launch(approved_session, technical_payload, monkeypatch, area, mode="complet
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         current = execution.Run.load(folder / "run.json")
-        if current.status not in {"starting", "running"} and not execution.is_busy(state.project):
+        if current.status not in {"starting", "running"} and (
+            not execution.is_busy(state.project)
+            or (allow_cleanup and not execution.worker_active(run.id))
+        ):
             return state, path, current, folder, commands
         time.sleep(0.02)
     execution.stop_run(run)
     pytest.fail("Fake worker did not finish")
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_cleanup_pending_recovery_without_new_model(
+    approved_session, technical_payload, monkeypatch, changed
+):
+    from codex_orchestrator import project_activity, recovery
+
+    monkeypatch.setattr(execution, "_group_exited", lambda pid: False)
+    state, path, run, folder, commands = launch(
+        approved_session, technical_payload, monkeypatch, "general", allow_cleanup=True
+    )
+    assert run.cleanup_pending and run.worker_exit_code == 0 and run.cleanup_receipt_digest
+    assert execution.is_busy(state.project)
+    assert len(commands) == 1
+    monkeypatch.setattr(project_activity, "owner_alive", lambda lease: False)
+    if not changed:
+        from codex_orchestrator import cleanup_recovery
+
+        original = cleanup_recovery.recover_completion
+
+        def explain_failure(*args):
+            try:
+                return original(*args)
+            except (OSError, ValueError) as exc:
+                pytest.fail(str(exc))
+
+        monkeypatch.setattr(cleanup_recovery, "recover_completion", explain_failure)
+    if changed:
+        owned = state.revisions[-1].design.tasks[0].owned_paths[0]
+        (path.parent / owned).write_text("changed after completion\n")
+    recovery.recover_interrupted(path, run.id, confirmed=True)
+    saved = execution.Run.load(folder / "run.json")
+    assert saved.status == ("failed" if changed else "completed")
+    assert not saved.cleanup_pending and not saved.verified
+    assert not execution.is_busy(state.project)
+    assert len(commands) == 1
 
 
 @pytest.mark.parametrize("changed", [False, True])

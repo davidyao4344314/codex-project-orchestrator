@@ -95,6 +95,30 @@ When chat runs through an open input pipe, the worker wait also returns on compl
 or stop without requiring another input line. Buffered commands and ordinary prompts
 share the same reader.
 
+### Worker cleanup and recovery
+
+Model completion and process exit are separate. The worker waits a bounded ten
+seconds for the process group to disappear after its leader exits. If cleanup is
+still pending, the project lease remains held; do not start another worker.
+For a successful exit in a shared workspace, the orchestrator preserves the
+result and event-log hashes and tentative workspace snapshot. After the owner
+and worker group have exited, explicit local recovery can validate intact
+evidence without invoking Codex again. It does not accept verification or publish.
+Changed files, missing receipts, old attempts without exit evidence and isolated
+worktrees require inspection and, if necessary, an explicit retry.
+
+Exit the old organizer with `:save`, then inspect the cycle status and recover
+the reported run ID:
+
+```sh
+orchestrator cycle status "$SESSION"
+orchestrator cycle deliver "$SESSION" recover --run-id RUN_ID
+```
+
+Confirm only after inspecting partial work and stopping external writers. If
+the group is still active or its status is uncertain, recovery refuses to release
+the lease. No process group is signaled after its leader has been reaped.
+
 ### Current limitations
 
 - Workers execute serially. A blocked stage waits for the user's decision before

@@ -98,6 +98,9 @@ and checks the committed Git tree against the prepared index.
   serialized by the project lease.
 - Hard crashes can leave a lock behind. Structured worker leases support explicit, process-checked
   recovery; legacy/ambiguous and Git/review locks still need manual inspection. Never release by age.
+  Completed shared-workspace turns with a zero exit code may preserve a tentative cleanup receipt;
+  recovery rechecks the exact event/result digests and candidate snapshot after the group exits.
+  This is a local audit, not a new model call or a verification/publication approval.
 - File checkpoints and optimistic checks suit a local single-user tool. Multi-user or multiple
   server processes need transactional updates and coordinated job ownership.
 - Native desktop routing, browser dragging/highlighting, and real-account model behavior
