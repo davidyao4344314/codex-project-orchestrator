@@ -52,6 +52,29 @@ def status(source: Path, task: str):
         typer.echo(
             approval.model_dump_json(indent=2) if approval else "No current source approval."
         )
+        if approval:
+            try:
+                receipt = network_access.evidence_for(
+                    state, path, network_access.task_for(state, task)
+                )
+                typer.echo(f"Ready: {len(receipt.observations)} current source observations.")
+            except ValueError as exc:
+                typer.echo(str(exc))
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+
+
+@app.command("check")
+def check_sources(source: Path, task: str):
+    """Run bounded HTTPS checks for explicitly approved sources (zero AI usage)."""
+    try:
+        receipt = network_access.check(design_path(source), task)
+        for observed in receipt.observations:
+            typer.echo(f"{observed.status}: {observed.url} — {observed.note}")
+        if any(item.status != "observed" for item in receipt.observations):
+            raise typer.Exit(1)
+        typer.echo("Source evidence saved. Retry or resume the assignment when ready.")
     except (OSError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc

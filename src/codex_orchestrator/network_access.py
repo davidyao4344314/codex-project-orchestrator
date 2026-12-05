@@ -8,7 +8,10 @@ from pydantic import Field
 from codex_orchestrator.coordination_store import design_fingerprint
 from codex_orchestrator.design_models import DesignSession
 from codex_orchestrator.network_contract import MAX_SOURCES, declared_sources, validate_public_url
+from codex_orchestrator.network_probe import SourceObservation, observe
 from codex_orchestrator.session import SessionData
+
+MAX_EVIDENCE_AGE = 24 * 60 * 60
 
 
 class SourceApproval(SessionData):
@@ -22,8 +25,26 @@ class NetworkSettings(SessionData):
     approvals: dict[str, SourceApproval] = Field(default_factory=dict)
 
 
+class SourceReceipt(SessionData):
+    approval: SourceApproval
+    observations: list[SourceObservation]
+
+
+class EvidenceSettings(SessionData):
+    receipts: dict[str, SourceReceipt] = Field(default_factory=dict)
+
+
 def settings_path(path: Path) -> Path:
     return path.with_suffix(".network-access.json")
+
+
+def evidence_path(path: Path) -> Path:
+    return path.with_suffix(".network-evidence.json")
+
+
+def load_evidence(path: Path) -> EvidenceSettings:
+    file = evidence_path(path)
+    return EvidenceSettings.load(file) if file.exists() else EvidenceSettings()
 
 
 def load(path: Path) -> NetworkSettings:
@@ -62,6 +83,7 @@ def approval_for(state, path, task_id):
 
 def approve(path, task_id, urls, *, confirmed=False, expected_revision=None):
     from codex_orchestrator import git_service
+    from codex_orchestrator.cycle_manager import require_active
     from codex_orchestrator.design import check_source
 
     if not confirmed or expected_revision is None:
@@ -70,6 +92,7 @@ def approve(path, task_id, urls, *, confirmed=False, expected_revision=None):
     with git_service.writer(Path(state.project)):
         state = DesignSession.load(path)
         check_source(state)
+        require_active(Path(state.source_file))
         if design_fingerprint(state) != expected_revision:
             raise ValueError("Technical design changed; display and approve sources again.")
         selected = sources_for(state, task_id, urls)
@@ -78,3 +101,56 @@ def approve(path, task_id, urls, *, confirmed=False, expected_revision=None):
         settings.approvals[task_id] = approval
         settings.save(settings_path(path))
         return approval
+
+
+def check(path, task_id):
+    """Explicit local preflight; record failures instead of spending a model turn."""
+    from codex_orchestrator import git_service
+    from codex_orchestrator.cycle_manager import require_active
+    from codex_orchestrator.design import check_source
+
+    state = DesignSession.load(path)
+    with git_service.writer(Path(state.project)):
+        state = DesignSession.load(path)
+        check_source(state)
+        require_active(Path(state.source_file))
+        approval = approval_for(state, path, task_id)
+        if approval is None:
+            raise ValueError("Approve the task's exact public sources first.")
+        settings = load_evidence(path)
+        if settings.receipts.pop(task_id, None) is not None:
+            settings.save(evidence_path(path))
+        robots = {}
+        observations = [observe(url, robots=robots) for url in approval.urls]
+        receipt = SourceReceipt(approval=approval, observations=observations)
+        settings.receipts[task_id] = receipt
+        settings.save(evidence_path(path))
+        return receipt
+
+
+def evidence_for(state, path, task):
+    """Read only; a failed, missing, stale or changed receipt blocks dispatch."""
+    approval = approval_for(state, path, task.id)
+    if approval is None:
+        if declared_sources(task) or task.id in load(path).approvals:
+            raise ValueError(
+                f"Task {task.id} needs source approval: run orchestrator network approve."
+            )
+        return None
+    receipt = load_evidence(path).receipts.get(task.id)
+    if receipt is None or receipt.approval != approval:
+        raise ValueError(f"Task {task.id} needs a current orchestrator network check.")
+    if [item.url for item in receipt.observations] != approval.urls:
+        raise ValueError("Source receipt does not cover the exact approved URLs.")
+    for item in receipt.observations:
+        if item.status != "observed":
+            raise ValueError(f"Task {task.id} public source blocked: {item.note}")
+        if (
+            not item.sha256
+            or item.excerpt is None
+            or not approval.approved_at <= item.observed_at <= time()
+        ):
+            raise ValueError("Source receipt is incomplete or invalid.")
+        if time() - item.observed_at > MAX_EVIDENCE_AGE:
+            raise ValueError(f"Task {task.id} public evidence expired; run network check again.")
+    return receipt

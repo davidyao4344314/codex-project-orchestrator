@@ -4,7 +4,9 @@ from typer.testing import CliRunner
 
 from codex_orchestrator import network_access
 from codex_orchestrator.cli import app
+from codex_orchestrator.context_builder import build_context
 from codex_orchestrator.coordination_store import design_fingerprint
+from codex_orchestrator.network_probe import SourceObservation
 
 URL = "https://careers.example.com/jobs/"
 
@@ -33,3 +35,48 @@ def test_cli_rejection_saves_nothing(design):
     )
     assert result.exit_code == 0, result.output
     assert not network_access.settings_path(path).exists()
+
+
+def test_connectivity_failure_blocks_context_then_retry_supplies_observation(design, monkeypatch):
+    from time import time
+
+    state, path = design
+    state.phase, state.approved_revision = "approved", 1
+    state.save(path)
+    task = state.revisions[-1].design.tasks[0]
+    network_access.approve(
+        path, task.id, [URL], confirmed=True, expected_revision=design_fingerprint(state)
+    )
+    with pytest.raises(ValueError, match="network check"):
+        build_context(state, task, path).require_ready()
+    monkeypatch.setattr(
+        network_access,
+        "observe",
+        lambda url, **kw: SourceObservation(
+            url=url, observed_at=time(), status="blocked", note="DNS resolution failed."
+        ),
+    )
+    network_access.check(path, task.id)
+    with pytest.raises(ValueError, match="DNS resolution failed"):
+        build_context(state, task, path).require_ready()
+    monkeypatch.setattr(
+        network_access,
+        "observe",
+        lambda url, **kw: SourceObservation(
+            url=url,
+            observed_at=time(),
+            status="observed",
+            note="Observed public data",
+            sha256="a" * 64,
+            bytes_read=32,
+            excerpt="Current public internship listing.",
+        ),
+    )
+    network_access.check(path, task.id)
+    package = build_context(state, task, path)
+    package.require_ready()
+    assert package.metadata["public_source_evidence"]["observations"][0]["excerpt"].startswith(
+        "Current"
+    )
+    # Other tasks and ordinary runs do not receive any network authority.
+    assert network_access.load_evidence(path).receipts.keys() == {task.id}

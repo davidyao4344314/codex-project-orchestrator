@@ -157,6 +157,14 @@ def stage_schedule(path: Path, stage_id: str) -> StageSchedule:
             "awaiting_verification", "Accept the completed task's checks before continuing."
         )
     if any(t.status == "ready" for t in tasks):
+        from codex_orchestrator.network_access import evidence_for
+
+        first_ready = next(t for t in tasks if t.status == "ready")
+        assignment = next(t for t in design.tasks if t.id == first_ready.id)
+        try:
+            evidence_for(state, path, assignment)
+        except (OSError, ValueError) as exc:
+            return result("blocked", str(exc))
         return result("ready")
     return result("blocked", "Prerequisite tasks still need accepted verification.")
 

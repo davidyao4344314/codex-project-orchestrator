@@ -6,6 +6,7 @@ import ipaddress
 import socket
 import ssl
 from html.parser import HTMLParser
+from pathlib import Path
 from time import monotonic, time
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -47,6 +48,16 @@ def public_address(host):
     return sorted(addresses, key=lambda address: (":" in address, address))[0]
 
 
+def verified_tls_context():
+    context = ssl.create_default_context()
+    # A python.org macOS install may lack its configured certificate bundle.
+    # Use the OS-provided trust bundle only if the default store is empty.
+    system_bundle = Path("/etc/ssl/cert.pem")
+    if not context.cert_store_stats()["x509_ca"] and system_bundle.is_file():
+        context.load_verify_locations(cafile=str(system_bundle))
+    return context
+
+
 def fetch(url):
     """GET one explicit public HTTPS page with verified TLS and no redirects or cookies."""
     parsed = urlsplit(validate_public_url(url))
@@ -56,7 +67,7 @@ def fetch(url):
     try:
         deadline = monotonic() + TIMEOUT
         raw_socket = socket.create_connection((address, 443), timeout=TIMEOUT)
-        connection.sock = ssl.create_default_context().wrap_socket(
+        connection.sock = verified_tls_context().wrap_socket(
             raw_socket, server_hostname=parsed.hostname
         )
         raw_socket = None
@@ -153,7 +164,9 @@ def observe(url, *, transport=None, robots=None):
     observed_at = time()
     try:
         if parsed.hostname not in robots:
-            rules, _ = transport(f"https://{parsed.hostname}/robots.txt")
+            rules, media = transport(f"https://{parsed.hostname}/robots.txt")
+            if media != "text/plain":
+                raise ProbeError("robots.txt did not return plain text; request refused.")
             parser = RobotFileParser()
             parser.parse(rules.decode("utf-8", errors="replace").splitlines())
             robots[parsed.hostname] = parser

@@ -48,6 +48,15 @@ def build_context(
         metadata=metadata,
         limits=limits,
     )
+    if purpose == "execution" and path is not None and state.phase == "approved":
+        from codex_orchestrator.network_access import evidence_for
+
+        try:
+            evidence = evidence_for(state, path, task)
+            if evidence:
+                package.metadata["public_source_evidence"] = evidence.model_dump(mode="json")
+        except ValueError as exc:
+            package.blockers.append(str(exc))
     resources = []
     for item in task.context:
         if item.kind == "project_file":
