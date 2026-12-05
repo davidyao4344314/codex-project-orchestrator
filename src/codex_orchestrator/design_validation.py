@@ -143,6 +143,9 @@ def validate_design(design: TechnicalDesign, brief: Brief, project: Path) -> Non
             used_agents.add(gate.review_owner)
     for task in design.tasks:
         used_agents.add(task.agent_id)
+        from codex_orchestrator.network_contract import declared_sources
+
+        declared_sources(task)
         if task.agent_id not in agents or task.stage_id not in stages:
             errors.append(f"Task {task.id} references an unknown agent or stage")
         if set(task.component_ids) - components:

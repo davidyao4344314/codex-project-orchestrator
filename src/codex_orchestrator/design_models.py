@@ -59,6 +59,7 @@ class ContextReference(SessionData):
         "task_summary",
         "upstream_file",
         "archived_summary",
+        "public_source",
     ]
     reference: Text
     reason: Text
