@@ -47,6 +47,38 @@ def test_chat_dispatches_one_worker_without_waiting(monkeypatch, tmp_path):
     assert len(calls) == 1
 
 
+def test_resume_command_retries_interrupted_assignment_without_model_router(monkeypatch, tmp_path):
+    from codex_orchestrator import chat
+
+    root = tmp_path / "project"
+    root.mkdir()
+    calls = []
+    monkeypatch.setattr(
+        chat.recovery,
+        "inspect_project",
+        lambda *_: SimpleNamespace(
+            status="retry_pending",
+            next_action="Usage limit reached",
+            task_id=None,
+        ),
+    )
+    monkeypatch.setattr(
+        chat, "continue_cycle", lambda source, timeout, *, retry: calls.append(retry)
+    )
+
+    def unexpected(*args):
+        raise AssertionError("Resume must not invoke the model router")
+
+    monkeypatch.setattr(chat, "interpret", unexpected)
+    result = CliRunner().invoke(
+        app,
+        ["chat", str(root), "--directory", str(tmp_path / "plans")],
+        input="Build notes\nresume\n:save\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert calls == [True]
+
+
 def test_chat_proposal_requires_confirmation(monkeypatch, tmp_path):
     from codex_orchestrator import chat
 

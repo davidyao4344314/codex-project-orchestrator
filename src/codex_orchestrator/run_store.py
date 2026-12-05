@@ -54,6 +54,15 @@ class Run(SessionData):
     handoff_summary: str | None = None
     handoff_truncated: bool = False
 
+    @property
+    def usage_limit_interrupted(self) -> bool:
+        """Recognize a provider usage-limit failure, including old saved runs."""
+        message = (self.error or "").casefold()
+        return self.status == "failed" and any(
+            phrase in message
+            for phrase in ("hit your usage limit", "usage limit reached", "usage_limit_reached")
+        )
+
 
 def run_directory(path):
     return path.parent / (path.stem + ".runs")

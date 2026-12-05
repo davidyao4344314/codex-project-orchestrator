@@ -196,6 +196,10 @@ def show_run_status(path: Path, run: Run) -> None:
         typer.echo(detail)
     if run.status == "stopped":
         typer.echo("Inspect partial files and use output TASK, then type retry to continue.")
+    if run.usage_limit_interrupted:
+        typer.echo(
+            "Codex usage limit reached. Progress saved. Type resume when usage is available again."
+        )
     show_blockers(path, run)
 
 
@@ -257,6 +261,12 @@ def continue_cycle(source, timeout, *, retry=False):
         return False
     deliver_feature(source, stage, base, retry=retry, advance=advance_one)
     return execution.is_busy(Path(state.project))
+
+
+def resume_interrupted(source, timeout):
+    """An explicit resume retries only a saved interrupted assignment, never polls quota."""
+    snapshot = recovery.inspect_project(source)
+    return continue_cycle(source, timeout, retry=snapshot.status == "retry_pending")
 
 
 def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
@@ -411,7 +421,10 @@ def run(project: Path, directory: Path, *, timeout: int = 300) -> None:
                 typer.echo("Organizer: Current worker is still running.")
                 continue
             try:
-                advancing = continue_cycle(source, timeout, retry=message == "retry")
+                if message == "resume":
+                    advancing = resume_interrupted(source, timeout)
+                else:
+                    advancing = continue_cycle(source, timeout, retry=message == "retry")
             except (OSError, ValueError, CodexError, typer.Exit) as exc:
                 typer.echo(f"Organizer: {exc}. Progress saved.")
         else:

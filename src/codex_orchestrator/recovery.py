@@ -281,6 +281,11 @@ def inspect_project(source: Path, design_path: Path | None = None) -> ResumeSnap
                     if run.status != "completed"
                     else "Review evidence and perform required tests before accepting verification."
                 )
+                if run.usage_limit_interrupted:
+                    snapshot.next_action = (
+                        "Codex usage limit reached. Work is saved. When usage is available again, "
+                        "type resume in the organizer or explicitly retry this assignment."
+                    )
                 return snapshot
         if schedule.status == "accepted":
             snapshot.status, snapshot.next_action = (

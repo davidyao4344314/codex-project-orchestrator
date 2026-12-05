@@ -52,6 +52,20 @@ def test_resume_requirements_and_design_only_reads_checkpoints(
     assert path.read_bytes() == saved
 
 
+def test_saved_usage_limit_run_is_recognized_without_changing_its_receipt(design):
+    _, path = design
+    run = unfinished(path)
+    run.status = "failed"
+    run.error = "{'message': 'You’ve hit your usage limit. Try again later.'}"
+    receipt = run_directory(path) / run.id / "run.json"
+    run.save(receipt)
+    before = receipt.read_bytes()
+    assert Run.load(receipt).usage_limit_interrupted
+    assert receipt.read_bytes() == before
+    run.error = "Worker failed tests"
+    assert not run.usage_limit_interrupted
+
+
 def test_stale_owner_requires_explicit_recovery_and_keeps_partial_code(design):
     state, path = design
     run = unfinished(path)
