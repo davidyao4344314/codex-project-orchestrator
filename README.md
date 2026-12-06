@@ -79,6 +79,12 @@ orchestrator v2 benchmark "$V2_SESSION" --v1-source "$V1_SESSION" \
   --direct-log /absolute/path/to/direct-codex.jsonl
 ```
 
+When only a manually recorded token summary is available, use `--direct-summary`
+instead of `--direct-log`. The local JSON document contains `build_and_test` and
+optionally `packaging`, each with integer `cached_input`, `uncached_input`, `output`,
+and `total` counters. Totals must reconcile. The report labels these as user-reported
+and separates packaging from building; neither counter difference certifies quality.
+
 Optional `--acceptance-file` imports a small JSON document with `v2`, and optionally
 `v1` and `direct` objects. Each contains `starting_tree`, `suite_sha256`, `passed`,
 `failed`, `skipped`, `wall_seconds`, and `interventions`. Record actual independent

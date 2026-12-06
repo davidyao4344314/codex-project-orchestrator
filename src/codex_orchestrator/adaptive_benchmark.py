@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from codex_orchestrator.cycle_store import find_history
 from codex_orchestrator.direct_usage import MAX_LOG_BYTES, direct_usage
@@ -25,6 +25,41 @@ class AcceptanceComparison(SessionData):
     v2: AcceptanceObservation
     v1: AcceptanceObservation | None = None
     direct: AcceptanceObservation | None = None
+
+
+class ReportedUsage(SessionData):
+    """Explicitly reported counters, not independently verified log evidence."""
+
+    cached_input: int = Field(ge=0, strict=True)
+    uncached_input: int = Field(ge=0, strict=True)
+    output: int = Field(ge=0, strict=True)
+    total: int = Field(ge=0, strict=True)
+
+    @model_validator(mode="after")
+    def check_total(self):
+        if self.total != self.cached_input + self.uncached_input + self.output:
+            raise ValueError("Reported total must equal cached input + uncached input + output.")
+        return self
+
+
+class ReportedBaseline(SessionData):
+    build_and_test: ReportedUsage
+    packaging: ReportedUsage | None = None
+
+
+def reported_baseline(path: Path):
+    with path.open("rb") as stream:
+        raw = stream.read(16385)
+    if len(raw) > 16384:
+        raise ValueError("Reported baseline document exceeds 16 KiB.")
+    baseline = ReportedBaseline.model_validate_json(raw)
+    phases = baseline.model_dump(exclude_none=True)
+    return {
+        "provenance": "User-reported counters; no original log verified.",
+        "phases": phases,
+        "total_tokens": sum(phase["total"] for phase in phases.values()),
+        "build_and_test_tokens": baseline.build_and_test.total,
+    }
 
 
 def managed_metrics(source):
@@ -57,11 +92,19 @@ def managed_metrics(source):
 
 
 def benchmark(
-    source: Path, *, v1_source=None, direct_log=None, same_workload=False, acceptance_file=None
+    source: Path,
+    *,
+    v1_source=None,
+    direct_log=None,
+    direct_summary=None,
+    same_workload=False,
+    acceptance_file=None,
 ):
     from codex_orchestrator.adaptive_plan import load
 
     source = source.resolve()
+    if direct_log and direct_summary:
+        raise ValueError("Choose either an original direct log or a reported summary, not both.")
     result = {"v2": managed_metrics(source), "route": load(source).decision.complexity}
     if v1_source:
         result["v1"] = managed_metrics(v1_source.resolve())
@@ -69,6 +112,21 @@ def benchmark(
         with direct_log.open("rb") as stream:
             data = stream.read(MAX_LOG_BYTES + 1)
         result["direct"] = direct_usage(data)
+    if direct_summary:
+        result["direct_reported"] = reported_baseline(direct_summary)
+        total = result["v2"]["token_totals"]["total_tokens"]
+        coverage = result["v2"]["token_coverage"]["total_tokens"]
+        if total is not None and coverage == result["v2"]["attempts"]:
+            comparison = {}
+            for key in ("total_tokens", "build_and_test_tokens"):
+                value = result["direct_reported"][key]
+                comparison[key] = {
+                    "difference": total - value,
+                    "percent_difference": round(100 * (total - value) / value, 2)
+                    if value
+                    else None,
+                }
+            result["reported_counter_comparison"] = comparison
     result["same_workload_attested"] = same_workload
     if acceptance_file:
         with acceptance_file.open("rb") as stream:

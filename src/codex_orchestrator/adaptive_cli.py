@@ -169,6 +169,7 @@ def compare(
     source: Path,
     v1_source: Path | None = None,
     direct_log: Path | None = None,
+    direct_summary: Path | None = None,
     same_workload: bool = False,
     acceptance_file: Path | None = None,
 ):
@@ -182,6 +183,7 @@ def compare(
                     source,
                     v1_source=v1_source,
                     direct_log=direct_log,
+                    direct_summary=direct_summary,
                     same_workload=same_workload,
                     acceptance_file=acceptance_file,
                 ),
