@@ -53,6 +53,8 @@ recorded required checks, file audit, final review and user publication approval
 apply. V2 will not advertise independent TestBridge coverage in that mode unless an
 actual TestBridge policy and report exist. TestBridge records are reused only for a
 matching candidate. A failed required test blocks delivery.
+The chosen testing policy is part of the approved brief; a missing or conflicting
+local policy checkpoint blocks V2 delivery rather than silently reverting to V1.
 
 `v2 deliver` resumes the next approved stage and asks for actual human test observations
 and publication approval. Repeat it to merge or finish the cycle. Use `--retry` for a

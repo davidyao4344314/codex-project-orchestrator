@@ -8,6 +8,8 @@ from codex_orchestrator.adaptive_router import RouteDecision, RoutedScope, asses
 from codex_orchestrator.design_models import DesignRevision, DesignSession, TechnicalDesign
 from codex_orchestrator.session import Brief, PlanningRoute, PlanningSession, SessionData
 
+TEST_POLICY_PREFIX = "V2 testing policy: "
+
 
 class AdaptivePolicy(SessionData):
     project: str
@@ -54,8 +56,13 @@ def initialize(source, scope, decision):
         constraints=list(
             dict.fromkeys(
                 [
-                    *prior.get("prior_constraints", []),
+                    *(
+                        item
+                        for item in prior.get("prior_constraints", [])
+                        if not item.startswith(TEST_POLICY_PREFIX)
+                    ),
                     "Implement only the supplied requirements and approved ownership boundaries.",
+                    TEST_POLICY_PREFIX + scope.testing,
                 ]
             )
         ),

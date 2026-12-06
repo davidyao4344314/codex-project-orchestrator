@@ -78,6 +78,10 @@ def test_v2_reuses_exact_review_but_keeps_explicit_reapproval(accepted, monkeypa
         scope=RoutedScope(goal="Counter", testing="worker-evidence"),
         decision=RouteDecision(complexity="medium", reasons=["Fixture"]),
     ).save(policy_path(Path(state.source_file)))
+    # This fixture is an existing V1 accepted stage; isolate review-cache behavior.
+    from codex_orchestrator import adaptive_testing
+
+    monkeypatch.setattr(adaptive_testing, "require_configured", lambda *args: None)
     calls = fake_reviewer(monkeypatch)
     preview = git.preview(path, "core")
     first = agent.run_review(path, preview)

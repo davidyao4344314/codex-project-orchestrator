@@ -136,7 +136,9 @@ def draft_source(path: Path) -> PlanningSession:
     if not is_outline(revision.plan, revision.brief):
         file = proposal_path(path, revision, len(source.revisions))
         if not file.exists():
-            raise CodexError("Combined planning requires an outline or matching compact proposal.")
+            raise CodexError(
+                "Combined planning requires a local scope outline or matching compact proposal."
+            )
         proposal = CompactProposal.load(file)
         if (
             proposal.source_file != str(path.resolve())

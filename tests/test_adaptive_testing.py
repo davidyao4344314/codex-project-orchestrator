@@ -47,3 +47,24 @@ def test_worker_evidence_is_an_explicit_alternative(tmp_path):
     state, path = adaptive_plan.prepare(source)
     design.approve_design(state, path)
     adaptive_testing.require_configured(state, path, "S1")
+
+
+def test_approved_policy_cannot_be_silently_downgraded(tmp_path):
+    direct = tmp_path / "direct"
+    direct.mkdir()
+    source = adaptive_plan.create(
+        direct,
+        tmp_path / "plans",
+        RoutedScope(
+            goal="Add counter",
+            files=["counter.py"],
+            checks=["Check counter"],
+        ),
+    )
+    state, path = adaptive_plan.prepare(source)
+    design.approve_design(state, path)
+    policy = adaptive_plan.load(source)
+    policy.scope.testing = "worker-evidence"
+    policy.save(adaptive_plan.policy_path(source))
+    with pytest.raises(ValueError, match="differs"):
+        adaptive_testing.require_configured(state, path, "S1")
