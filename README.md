@@ -95,6 +95,20 @@ acceptance observations. Direct desktop cumulative logs do not prove complete tu
 coverage. No winner is inferred; the real-account internship comparison remains to
 be performed with the same acceptance suite and collected baseline.
 
+For the two existing internship-finder candidates, an independent offline suite now
+exercises the same synthetic Greenhouse records and WSGI requests via small adapters:
+
+```bash
+python examples/internship_acceptance.py /path/to/regular-candidate --adapter direct --json
+python examples/internship_acceptance.py /path/to/v2-candidate --adapter v2 --json
+```
+
+Run only trusted local candidate code. The suite stubs source retrieval and rejects
+accidental socket connections (this is not a security sandbox). It checks seven
+shared acceptance criteria, including filtering, explicit missing fields, description
+requirements and source outages. It reports the test-file hash and observed counts;
+it does not certify live availability, deployment, or overall maintainability.
+
 ## What the orchestrator can do today
 
 The orchestrator turns a software development goal into an approved plan, implements
