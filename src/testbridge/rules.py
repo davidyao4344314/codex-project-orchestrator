@@ -26,4 +26,27 @@ def notes_reload_after_verified_write(observations: Observations) -> DiagnosticF
     )
 
 
-RULES = (notes_reload_after_verified_write,)
+def internship_requirements_after_listing(observations: Observations) -> DiagnosticFinding | None:
+    outcomes = {check.id: check.outcome for check in observations.checks}
+    related = ["internship.current_nz_only", "internship.original_link_and_employer"]
+    failed = "internship.requirements_from_description"
+    if outcomes.get(failed) != "failed" or any(
+        outcomes.get(check) != "passed" for check in related
+    ):
+        return None
+    return DiagnosticFinding(
+        rule_id="internship.description_requirements",
+        failed_check_ids=[failed],
+        related_passed_check_ids=related,
+        investigation_target="Internship description normalization and requirements rendering",
+        suspected_causes=[
+            "The importer may ignore the source description field.",
+            "The page may omit a normalized requirement field.",
+        ],
+        recommended_next_check=(
+            "Compare the normalized record and rendered field using the same synthetic description."
+        ),
+    )
+
+
+RULES = (notes_reload_after_verified_write, internship_requirements_after_listing)

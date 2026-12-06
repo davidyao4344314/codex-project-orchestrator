@@ -56,6 +56,29 @@ def test_empty_run_is_incomplete():
     assert diagnose(Observations.model_validate(data)).status == "incomplete"
 
 
+def test_internship_diagnosis_requires_related_passing_checks():
+    ids = [
+        "internship.current_nz_only",
+        "internship.original_link_and_employer",
+        "internship.requirements_from_description",
+    ]
+    data = {
+        "source": "fixture",
+        "run_id": "internship",
+        "snapshot_digest": "fixture",
+        "expected_check_ids": ids,
+        "checks": [
+            {"id": name, "outcome": "passed" if i < 2 else "failed"} for i, name in enumerate(ids)
+        ],
+    }
+    report = diagnose(Observations.model_validate(data))
+    assert report.status == "failed"
+    assert report.findings[0].rule_id == "internship.description_requirements"
+    assert report.findings[0].related_passed_check_ids == ids[:2]
+    data["checks"][0]["outcome"] = "not_run"
+    assert not diagnose(Observations.model_validate(data)).findings
+
+
 def test_cli_outputs_reproducible_json(capsys, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     for _ in range(2):
