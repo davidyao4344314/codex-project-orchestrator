@@ -442,12 +442,19 @@ orchestrator cycle sessions "$SESSION"
 orchestrator cycle usage "$SESSION"
 orchestrator cycle usage "$SESSION" --details
 orchestrator cycle usage "$SESSION" --summary
+orchestrator cycle context-audit "$SESSION"
 orchestrator cycle analyze "$SESSION"
 orchestrator cycle budget "$SESSION" --limit 50000
 orchestrator cycle budget "$SESSION"
 orchestrator cycle budget "$SESSION" --remaining-tokens 100000
 orchestrator cycle start --local --record --remaining-tokens 100000
 ```
+
+`context-audit` measures each saved worker prompt in the selected delivery, including
+historical attempts. Use `--task T1` to narrow the report. It partitions actual UTF-8
+wire bytes and reports exact repeated values by field path, without printing the values.
+Duplicate bytes overlap the category totals and may be intentional; they are not token
+estimates. The audit is read-only and uses no additional model calls.
 
 The terminal navigation menu also offers **Set or change cycle token budget** and
 **Analyze expensive and repeated operations**. The budget is opt-in per registered

@@ -508,6 +508,35 @@ def context(
         fail(exc)
 
 
+@app.command("context-audit")
+def context_audit(source: Path, task: str = ""):
+    """Measure saved worker prompts without printing their contents or calling a model."""
+    from codex_orchestrator.context_metrics import measure_prompt
+    from codex_orchestrator.run_store import runs
+    from codex_orchestrator.worker_runtime import prompt_digest
+
+    try:
+        source = source.resolve()
+        design = source.with_suffix(".design.json")
+        PlanningSession.load(source)
+        results = []
+        for run in runs(design):
+            if task and run.task_id != task:
+                continue
+            entry = {"task_id": run.task_id, "run_id": run.id, "revision": run.revision}
+            if run.prompt_digest and prompt_digest(run.prompt) != run.prompt_digest:
+                entry["unavailable"] = "Saved prompt digest does not match."
+            else:
+                try:
+                    entry.update(measure_prompt(run.prompt))
+                except ValueError:
+                    entry["unavailable"] = "Unsupported or missing saved wire prompt."
+            results.append(entry)
+        typer.echo(json.dumps({"attempts": results}, indent=2))
+    except (OSError, ValueError, CodexError) as exc:
+        fail(exc)
+
+
 @app.command("finish")
 def finish(source: Path, changes: str | None = None, feedback: str | None = None):
     """Record delivered changes and feedback after all stage merges."""
