@@ -93,3 +93,57 @@ def test_v2_cli_prepares_direct_and_displays_handoffs(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     result = runner.invoke(app, ["v2", "status", str(source)])
     assert result.exit_code == 0 and "counter.py" in result.output
+
+
+def test_medium_combined_plan_has_one_planning_call(
+    approved_session, technical_payload, monkeypatch
+):
+    from test_persistent_planning import fake_cli
+
+    _, prior = approved_session
+    project = approved_session[0].parent / "medium"
+    project.mkdir()
+    source = adaptive_plan.create(
+        project,
+        project.parent / "plans",
+        RoutedScope(
+            goal=prior.brief.goal,
+            requirements=prior.brief.requirements,
+        ),
+    )
+    calls = fake_cli(
+        monkeypatch, [{"question": None, "standard_reason": None, "design": technical_payload}]
+    )
+    monkeypatch.setattr(interactive, "ensure_codex", lambda: None)
+    state, path = adaptive_plan.prepare(source)
+    assert state.phase == "review" and len(calls) == 1
+    design.approve_design(state, path)
+    assert PlanningSession.load(source).phase == "approved" and len(calls) == 1
+
+
+def test_complex_route_has_one_architect_call(approved_session, technical_payload, monkeypatch):
+    from test_persistent_planning import fake_cli
+    from typer.testing import CliRunner
+
+    from codex_orchestrator.cli import app
+
+    _, prior = approved_session
+    project = approved_session[0].parent / "complex"
+    project.mkdir()
+    source = adaptive_plan.create(
+        project,
+        project.parent / "plans",
+        RoutedScope(
+            goal=prior.brief.goal,
+            requirements=prior.brief.requirements,
+            requested="complex",
+        ),
+    )
+    calls = fake_cli(
+        monkeypatch,
+        [{"question": None, "requires_requirement_change": False, "design": technical_payload}],
+    )
+    monkeypatch.setattr(design, "ensure_codex", lambda: None)
+    result = CliRunner().invoke(app, ["v2", "plan", str(source)], input="approve\n")
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1 and PlanningSession.load(source).phase == "approved"

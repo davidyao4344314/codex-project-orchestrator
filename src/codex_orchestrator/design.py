@@ -377,10 +377,10 @@ def _generate_design(state, output, timeout, data, turn):
         try:
             validate_design(reply.design, state.source.brief, Path(state.project))
             assign_stage_checks(reply.design)
-        except CodexError as exc:
+        except (CodexError, ValueError) as exc:
             state.validation_feedback = [str(exc)]
             state.save(output)
-            raise
+            raise CodexError(str(exc)) from exc
         state.validation_feedback = []
         state.revisions.append(
             DesignRevision(

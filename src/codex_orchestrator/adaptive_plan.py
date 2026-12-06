@@ -1,5 +1,6 @@
 """V2 entry point: use the supplied goal directly, with existing approval contracts."""
 
+import json
 from pathlib import Path
 
 from codex_orchestrator import cycle_manager
@@ -27,27 +28,49 @@ def create(project, directory, scope):
     decision = assess(scope, project)
     route = PlanningRoute.COMPACT if decision.complexity == "medium" else PlanningRoute.OUTLINE
     source = cycle_manager.create_project(project, scope.goal, directory.resolve(), route=route)
+    initialize(source, scope, decision)
+    return source
+
+
+def start_next(source, scope):
+    project = Path(PlanningSession.load(source).project)
+    decision = assess(scope, project)
+    next_source = cycle_manager.start_next(source, scope.goal)
+    initialize(next_source, scope, decision)
+    return next_source
+
+
+def initialize(source, scope, decision):
+    route = PlanningRoute.COMPACT if decision.complexity == "medium" else PlanningRoute.OUTLINE
     session = PlanningSession.load(source)
+    prior = json.loads(session.previous_cycle_context) if session.previous_cycle_context else {}
     requirements = scope.requirements or [scope.goal]
     session.brief = Brief(
         goal=scope.goal,
         users=[],
         requirements=requirements,
-        exclusions=[],
+        exclusions=prior.get("prior_exclusions", []),
         project_context=[f"Explicit owned file: {name}" for name in scope.files],
-        constraints=["Implement only the supplied requirements and approved ownership boundaries."],
+        constraints=list(
+            dict.fromkeys(
+                [
+                    *prior.get("prior_constraints", []),
+                    "Implement only the supplied requirements and approved ownership boundaries.",
+                ]
+            )
+        ),
         assumptions=[],
         success_criteria=scope.checks or requirements,
     )
+    session.planning_route = route
     if route == PlanningRoute.COMPACT and session.model_policy:
         session.planning_model = session.model_policy.standard
         session.recommended_route = "compact"
     session.phase = "planning"
     session.save(source)
-    AdaptivePolicy(project=str(project), scope=scope, decision=decision).save(
+    AdaptivePolicy(project=session.project, scope=scope, decision=decision).save(
         policy_path(source), new=True
     )
-    return source
 
 
 def direct_design(scope, brief):
@@ -168,6 +191,8 @@ def prepare(source, timeout=300):
         session.save(source)
     if session.phase == "planning":
         if policy.decision.complexity == "medium":
+            session.timeout = timeout
+            session.save(source)
             run_session(session, source, draft_only=True)
             session = PlanningSession.load(source)
             if session.phase != "review":

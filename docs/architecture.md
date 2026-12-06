@@ -14,6 +14,7 @@ later integrations.
 | Contracts/checkpoints | `models`, `session`, `design_models` | Validate persisted data, atomic replacement, revision history |
 | Planning services | `planner`, `interactive`, `design` | Intake, requirements, architecture, clarification and revisions |
 | Planning optimization | `planning_context`, `scope_outline`, `compact_planning`, `model_catalog`, `model_allocation` | Bounded repository map, local scope outlines, combined drafts and difficulty-based model allocation |
+| Adaptive V2 preview | `adaptive_router`, `adaptive_plan`, `adaptive_cli`, `adaptive_handoff`, `adaptive_testing`, `adaptive_benchmark` | Explicit supplied-scope routing, shared planning contracts, scope-bound handoffs, deterministic testing and observed comparisons |
 | Design rules | `design_validation`, `stage_review`, `reassignment`, `allocation` | Graph/context validation, stage decisions, ownership changes |
 | Job assessment | `job_assessment` | Summarize architect difficulty/team decisions without inference on refresh |
 | Assignment context | `assignment_context`, `context_builder`, `context_models`, `context_files`, `context_handoffs` | Resolve bounded, versioned task packages without inference or UI imports |

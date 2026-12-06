@@ -3,6 +3,90 @@
 A Python project planner and local execution coordinator. The current development-cycle
 prototype is terminal-based; the existing Streamlit dashboard remains available separately.
 
+## Adaptive V2 preview (`develop-v2`)
+
+V2 is an opt-in development branch; the existing V1 commands and sessions remain
+available. Supply the agreed goal directly from the Codex conversation rather than
+asking another model to collect the same requirements. The deterministic router uses
+explicit boundaries, integration/risk signals and the number of requirements to choose
+a workflow. It is a conservative heuristic, not a correctness guarantee.
+
+| Route | Planning | Delivery |
+| --- | --- | --- |
+| Simple | Local exact assignment, zero planning model calls | One builder, tests, final review and explicit Git approval |
+| Medium | One compact Sol planning call when sufficient | One bounded stage; may explicitly escalate to complex |
+| Complex | Astra architecture and staged decomposition | Dependency-aware assignments, scoped handoffs and stage checks |
+
+Simple routing requires explicit exact owned files and acceptance checks. Unknown scope
+is routed to planning; a requested complexity can raise but cannot lower the estimated
+risk. V2 does not silently waive a failed check. A standalone final reviewer is retained
+for publication on all routes; there is no additional AI verification assignment for
+bounded projects. The same accepted review is reused for an unchanged audited candidate.
+
+From the repository's activated development environment, initialize an empty or existing
+local Git project. Use the session path printed by `v2 new` for subsequent commands:
+
+```bash
+orchestrator v2 new /absolute/path/to/project \
+  --goal 'Implement a counter with an increment function' \
+  --file counter.py --file tests/test_counter.py \
+  --check 'Run the counter acceptance test' \
+  --directory plans
+orchestrator v2 plan "$SESSION"
+orchestrator v2 status "$SESSION"
+```
+
+By default V2 requires an independently configured TestBridge stage gate. Use an
+approved local immutable pytest image ID and exact test node IDs; no image is pulled
+automatically. Configure each required stage after approving the design:
+
+```bash
+orchestrator cycle testbridge "$SESSION" --stage S1 \
+  --image "$IMAGE" --check G1=tests/test_counter.py::test_increment --required
+orchestrator v2 deliver "$SESSION"
+```
+
+The supplied test selector and image above are examples, not tests already run. Use
+`--testing worker-evidence` at `v2 new` (or `v2 next`) if independent Docker testing is
+not feasible for this workload. This is an explicit weaker testing policy; the worker's
+recorded required checks, file audit, final review and user publication approval still
+apply. V2 will not advertise independent TestBridge coverage in that mode unless an
+actual TestBridge policy and report exist. TestBridge records are reused only for a
+matching candidate. A failed required test blocks delivery.
+
+`v2 deliver` resumes the next approved stage and asks for actual human test observations
+and publication approval. Repeat it to merge or finish the cycle. Use `--retry` for a
+blocked assignment and `--retry-review` for an explicit review retry. A new goal after
+completion uses `v2 next "$SESSION" --goal '...'` and obtains a fresh route; pass exact
+file/check boundaries again for a direct change. The existing `orchestrator chat` and
+`cycle plan` recognize explicitly initialized V2 sessions. Public source approval and
+preflight remain separate safety checks; verified producer observations can be handed
+to dependent agents without granting additional network access. No agent is launched
+just by inspecting the status panel or saved metrics.
+
+### V2 benchmark protocol
+
+Create separate clean worktrees or repositories for V1, V2 and direct Codex. Record the
+initial Git tree, same goal, actual model/effort settings, independent acceptance suite
+hash, test outcomes and wall-clock time; keep human intervention counts separately.
+Do not treat a blocked run as completed or missing usage as zero. Do not judge quality
+from model-generated checks alone. The local comparison command consumes zero AI tokens:
+
+```bash
+orchestrator v2 benchmark "$V2_SESSION" --v1-source "$V1_SESSION" \
+  --direct-log /absolute/path/to/direct-codex.jsonl
+```
+
+Optional `--acceptance-file` imports a small JSON document with `v2`, and optionally
+`v1` and `direct` objects. Each contains `starting_tree`, `suite_sha256`, `passed`,
+`failed`, `skipped`, `wall_seconds`, and `interventions`. Record actual independent
+acceptance results, not examples. Add `--same-workload` only when the same input,
+starting tree, model settings and suite were used. The report separates observed
+model time, elapsed cycle time, feedback rounds, token coverage and user-supplied
+acceptance observations. Direct desktop cumulative logs do not prove complete turn
+coverage. No winner is inferred; the real-account internship comparison remains to
+be performed with the same acceptance suite and collected baseline.
+
 ## What the orchestrator can do today
 
 The orchestrator turns a software development goal into an approved plan, implements

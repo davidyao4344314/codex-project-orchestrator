@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from codex_orchestrator.session import SessionData
 
@@ -20,6 +20,20 @@ class RoutedScope(SessionData):
     requested: Complexity | None = None
     testing: Literal["testbridge", "worker-evidence"] = "testbridge"
 
+    @field_validator("goal")
+    @classmethod
+    def nonblank_goal(cls, value):
+        if not value.strip():
+            raise ValueError("Supply a nonblank goal.")
+        return value.strip()
+
+    @field_validator("requirements", "files", "checks")
+    @classmethod
+    def bounded_items(cls, values):
+        if any(not value.strip() or len(value) > 4000 for value in values):
+            raise ValueError("Every scope item must contain 1–4000 characters.")
+        return list(dict.fromkeys(value.strip() for value in values))
+
 
 class RouteDecision(SessionData):
     complexity: Complexity
@@ -31,7 +45,7 @@ def assess(scope: RoutedScope, project: Path) -> RouteDecision:
     from codex_orchestrator.design_validation import project_path
 
     text = " ".join([scope.goal, *scope.requirements]).casefold()
-    if sensitive_text(text) or any(sensitive_text(item) for item in scope.checks):
+    if sensitive_text(text) or any(sensitive_text(item) for item in scope.checks + scope.files):
         raise ValueError("Remove credentials from the project brief and checks.")
     for name in scope.files:
         path = project_path(project, name)

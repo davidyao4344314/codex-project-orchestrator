@@ -61,6 +61,7 @@ def is_private_path(path: Path) -> bool:
                     ".coordination",
                     ".network-access.json",
                     ".network-evidence.json",
+                    ".adaptive.json",
                 )
             )
             for part in path.parts

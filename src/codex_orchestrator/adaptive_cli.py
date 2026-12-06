@@ -51,6 +51,37 @@ def new(
         fail(exc)
 
 
+@app.command("next")
+def next_cycle(
+    source: Path,
+    goal: str = typer.Option(...),
+    requirement: Annotated[list[str] | None, typer.Option("--requirement")] = None,
+    file: Annotated[list[str] | None, typer.Option("--file")] = None,
+    check: Annotated[list[str] | None, typer.Option("--check")] = None,
+    complexity: Complexity | None = None,
+    testing: Literal["testbridge", "worker-evidence"] = "testbridge",
+):
+    """Route the next goal after a completed cycle without repeating the old plan."""
+    try:
+        source = source.resolve()
+        adaptive_plan.load(source)
+        new_source = adaptive_plan.start_next(
+            source,
+            RoutedScope(
+                goal=goal,
+                requirements=requirement or [],
+                files=file or [],
+                checks=check or [],
+                requested=complexity,
+                testing=testing,
+            ),
+        )
+        typer.echo(f"Adaptive route: {adaptive_plan.load(new_source).decision.complexity}")
+        typer.echo(f"Session: {new_source}\nNext: orchestrator v2 plan '{new_source}'")
+    except (OSError, ValueError, CodexError) as exc:
+        fail(exc)
+
+
 def plan_source(source: Path, timeout: int = 300):
     from codex_orchestrator.design import approve_design, run_design
     from codex_orchestrator.design_display import show_design
@@ -118,11 +149,44 @@ def deliver(source: Path, retry: bool = False, retry_review: bool = False):
             raise ValueError(snapshot.next_action)
         stage, base = stage_branches.next_stage(state, path)
         if stage is None:
-            typer.echo(snapshot.next_action)
+            if snapshot.status == "complete":
+                from codex_orchestrator.cycle_cli import finish
+
+                finish(source, changes=None, feedback=None)
+            else:
+                typer.echo(snapshot.next_action)
             return
         if snapshot.status == "merge_pending":
             merge_stage(source, state, stage)
         else:
             deliver_feature(source, stage, base, retry=retry, retry_review=retry_review)
+    except (OSError, ValueError, CodexError) as exc:
+        fail(exc)
+
+
+@app.command("benchmark")
+def compare(
+    source: Path,
+    v1_source: Path | None = None,
+    direct_log: Path | None = None,
+    same_workload: bool = False,
+    acceptance_file: Path | None = None,
+):
+    """Compare saved V2, optional V1 and ordinary Codex observations without inference."""
+    from codex_orchestrator.adaptive_benchmark import benchmark
+
+    try:
+        typer.echo(
+            json.dumps(
+                benchmark(
+                    source,
+                    v1_source=v1_source,
+                    direct_log=direct_log,
+                    same_workload=same_workload,
+                    acceptance_file=acceptance_file,
+                ),
+                indent=2,
+            )
+        )
     except (OSError, ValueError, CodexError) as exc:
         fail(exc)
