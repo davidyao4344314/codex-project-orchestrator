@@ -123,6 +123,7 @@ def generate_compact_plan(session, path):
     data = {
         "project_name": session.project_name,
         "brief": brief.model_dump(),
+        "approved_requirement_ids": list(range(1, len(brief.requirements) + 1)),
         "previous_plan": session.revisions[-1].plan.model_dump() if session.revisions else None,
         "previous_cycle_context": session.previous_cycle_context,
         "repository_map": repository_context(
@@ -141,7 +142,10 @@ def generate_compact_plan(session, path):
                 + " "
                 + FOCUSED_EXPLORATION
                 + "\nDraft a combined plan and technical design from the proposed brief. "
-                "Cover every requirement (numbered R1, R2, etc.), preserve exclusions/constraints, "
+                "Cover every requirement using approved_requirement_ids, which index the brief's "
+                "requirements array starting at 1. A multiline entry is still ONE requirement; "
+                "do not assign IDs to its individual sentences or bullets. "
+                "Preserve exclusions/constraints, "
                 "and inspect only relevant existing files. Use one agent, one stage, at most three "
                 "routine/moderate tasks, two components and six exact owned files. "
                 "Define components, "

@@ -85,6 +85,19 @@ def test_complex_compact_result_requires_explicit_standard_retry(
     assert len(calls) == 3 and saved.phase == "review"
 
 
+def test_multiline_requirement_has_one_authoritative_id(
+    approved_session, technical_payload, monkeypatch
+):
+    state, path, calls, _ = start(approved_session, technical_payload, monkeypatch)
+    state.brief.requirements = ["Build counter.\n- Increment\n- Stop at five"]
+    state.save(path)
+    interactive.generate_plan(state, path)
+    assert state.phase == "review"
+    assert "approved_requirement_ids" in calls[-1][1]
+    assert "A multiline entry is still ONE requirement" in calls[-1][1]
+    assert state.revisions[-1].plan.tasks[0].requirement_ids == [1]
+
+
 def test_compact_proposal_must_match_the_approved_plan(
     approved_session, technical_payload, monkeypatch
 ):
