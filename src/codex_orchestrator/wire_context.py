@@ -13,6 +13,14 @@ def worker_context(package, spec, previous=None):
     metadata = wire["metadata"]
     metadata.pop("owned_paths", None)  # Assignment and WorkerSpec already contain it.
     metadata.pop("allocation_reason", None)
+    # Keep the actual requirement text authoritative; do not send a second copy
+    # of an identical project goal. Distinct goals and requirements stay intact.
+    goal = metadata.get("project_goal")
+    for requirement_id, requirement in metadata["requirements"].items():
+        if isinstance(goal, str) and goal == requirement:
+            metadata["project_goal_requirement"] = requirement_id
+            metadata.pop("project_goal")
+            break
     assignment = metadata["assignment"]
     for field in ("automated_checks", "human_checks", "acceptance_criteria"):
         assignment.pop(field, None)  # WorkerSpec is authoritative, including feedback checks.

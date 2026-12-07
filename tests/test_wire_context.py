@@ -61,6 +61,28 @@ def test_legacy_commit_check_uses_working_tree_without_changing_approved_task(co
     assert task.automated_checks == ["Run pytest on the tested candidate SHA."]
 
 
+def test_exact_goal_dedup_preserves_requirement_and_snapshot(context_design):
+    state, path = context_design
+    task = state.revisions[-1].design.tasks[0]
+    package = build_context(state, task, path)
+    goal = "Implement the approved counter behavior. " * 20
+    package.metadata["project_goal"] = goal
+    package.metadata["requirements"] = {"R1": goal}
+    digest = package.digest()
+    prompt, _, _ = compact_worker_prompt(worker_spec(package), package, [])
+    metadata = payload(prompt)["assignment_context"]["metadata"]
+    assert metadata["project_goal_requirement"] == "R1"
+    assert metadata["requirements"]["R1"] == goal
+    assert "project_goal" not in metadata
+    assert package.digest() == digest
+    package.metadata["project_goal"] = goal + "Different scope."
+    prompt, _, _ = compact_worker_prompt(worker_spec(package), package, [])
+    assert (
+        payload(prompt)["assignment_context"]["metadata"]["project_goal"]
+        == goal + "Different scope."
+    )
+
+
 @pytest.mark.parametrize("change", [False, True])
 def test_real_worker_resumes_only_unchanged_selected_file(
     approved_session, technical_payload, monkeypatch, change
