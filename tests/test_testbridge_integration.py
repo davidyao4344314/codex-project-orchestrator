@@ -66,6 +66,15 @@ def test_required_gate_blocks_failed_report_and_reuses_receipt(project, monkeypa
     assert configured.exit_code == 0, configured.output
     result = runner.invoke(app, ["cycle", "feature", str(source), "--stage", "core"])
     assert result.exit_code == 0, result.output
+    assert "Run independent checks for the current candidate" in result.output
+    assert "--stage core --run" in result.output
+    assert calls == []
+    assert not git_service.publication_path(path).exists()
+    result = runner.invoke(app, ["cycle", "testbridge", str(source), "--stage", "core", "--run"])
+    assert result.exit_code != 0
+    assert "verification did not pass (failed)" in result.output
+    result = runner.invoke(app, ["cycle", "feature", str(source), "--stage", "core"])
+    assert result.exit_code == 0, result.output
     assert "Required independent checks failed" in result.output
     assert not git_service.publication_path(path).exists()
     state = DesignSession.load(path)
@@ -81,6 +90,10 @@ def test_required_gate_blocks_failed_report_and_reuses_receipt(project, monkeypa
     (root / "counter.py").write_text("print(999)\n")
     with pytest.raises(ValueError, match="stale"):
         testbridge_adapter.require_pass(state, path, "core")
+    result = runner.invoke(app, ["cycle", "feature", str(source), "--stage", "core"])
+    assert result.exit_code == 0, result.output
+    assert "Run independent checks for the current candidate" in result.output
+    assert len(calls) == 2
     (root / "counter.py").write_bytes(original)
     result = runner.invoke(
         app,

@@ -44,6 +44,8 @@ automatically. Configure each required stage after approving the design:
 orchestrator cycle testbridge "$SESSION" --stage S1 \
   --image "$IMAGE" --check G1=tests/test_counter.py::test_increment --required
 orchestrator v2 deliver "$SESSION"
+orchestrator cycle testbridge "$SESSION" --stage S1 --run
+orchestrator v2 deliver "$SESSION"
 ```
 
 The supplied test selector and image above are examples, not tests already run. Use
@@ -284,11 +286,12 @@ orchestrator cycle testbridge "$SESSION" --stage core --image "$IMAGE" \
 
 Replace the stage and selector with the actual approved plan's IDs and test
 files. Omit `--required` for informational reports. The normal feature and chat
-workflow runs the configured tests after worker verification, presents the
-summary, and includes it in review context. Required checks must pass on the
-current candidate before stage acceptance, review, commit and publication.
-An unchanged candidate reuses its saved report. To explicitly retest before
-publication, use `orchestrator cycle testbridge "$SESSION" --stage core --rerun`.
+workflow stops after worker verification when required evidence is missing or stale.
+Run `orchestrator cycle testbridge "$SESSION" --stage core --run` and then
+resume delivery. Delivery presents the saved report and includes it in review
+context. Required checks must pass on the current candidate before stage
+acceptance, review, commit and publication. An unchanged candidate reuses its
+saved report. Use `--rerun` to request a fresh report before publication.
 Existing worker evidence and human review still apply.
 
 This MVP requires pytest and an approved local Docker image. It exports tracked

@@ -154,6 +154,15 @@ def read_report(state: DesignSession, path: Path, policy: StageBridge) -> Execut
     return result
 
 
+def current_report(
+    state: DesignSession, path: Path, stage_id: str, policy: StageBridge
+) -> ExecutionReport | None:
+    """Read a saved report only when it describes the current stage candidate."""
+    if policy.receipt is None or policy.receipt.snapshot_digest != snapshot_digest(state, stage_id):
+        return None
+    return read_report(state, path, policy)
+
+
 def run_stage(path: Path, stage_id: str, *, rerun=False) -> ExecutionReport | None:
     from codex_orchestrator import coordinator, git_service
 

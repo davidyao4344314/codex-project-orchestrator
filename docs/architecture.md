@@ -90,6 +90,11 @@ that refer to a tested commit or candidate SHA use the same working-tree evidenc
 changing their required check IDs or scope. Publication revalidates the audited files
 and checks the committed Git tree against the prepared index.
 
+The independent TestBridge runner starts through the explicit stage testing command.
+Feature delivery advances and verifies worker tasks, then reads the saved report for
+the candidate. A required report must pass before stage acceptance and publication.
+Worker verification continues to use the worker's structured checks and workspace audit.
+
 ## Remaining boundaries
 
 - Execution is a single-writer local prototype. Owned paths and prohibitions on commits or

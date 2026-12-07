@@ -128,6 +128,8 @@ WORKER_INSTRUCTIONS = (
     "the working tree and do not block merely because a candidate commit does not exist. "
     "Do not claim a working-tree test ran on a commit. The orchestrator creates the commit "
     "after review and user approval. Preserve required check IDs and substantive test criteria. "
+    "The operator runs TestBridge separately. If an approved check refers to TestBridge, "
+    "run its underlying project check directly and report the command actually run. "
     "When a retry already has the implementation, keep it and rerun the required checks "
     "without unnecessary edits. One observed command may cover multiple planned check IDs "
     "when it genuinely satisfies all their criteria. "

@@ -12,7 +12,10 @@ PRECOMMIT_VERIFICATION = (
     "The orchestrator records commands and audited file hashes and validates them at review "
     "and publication. Git HEAD identifies the base at this point. "
     "The publication commit is created only after independent review and user approval. "
-    "Never require a candidate Git commit or commit SHA before those checks or approval."
+    "Never require a candidate Git commit or commit SHA before those checks or approval. "
+    "Assign ordinary project checks to workers. When TestBridge is configured, the operator "
+    "runs it separately after worker verification. Do not assign TestBridge execution or "
+    "its receipt to a worker as a check, input, or deliverable."
 )
 
 

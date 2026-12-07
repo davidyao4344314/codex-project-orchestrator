@@ -69,6 +69,16 @@ def test_v2_direct_delivery_and_benchmark_without_live_models(tmp_path, monkeypa
     runner = CliRunner()
     result = runner.invoke(app, ["v2", "deliver", str(source)], input="Tested fixture\ny\n")
     assert result.exit_code == 0, result.output
+    if testing == "testbridge":
+        assert "Run independent checks for the current candidate" in result.output
+        assert calls == ["worker"]
+        assert test_calls == []
+        assert not git_service.publication_path(path).exists()
+        result = runner.invoke(app, ["cycle", "testbridge", str(source), "--stage", "S1", "--run"])
+        assert result.exit_code == 0, result.output
+        assert calls == ["worker"]
+        result = runner.invoke(app, ["v2", "deliver", str(source)], input="Tested fixture\ny\n")
+        assert result.exit_code == 0, result.output
     assert calls == ["worker", "review"] and git_service.publication_path(path).exists()
     if testing == "testbridge":
         assert len(test_calls) == 1

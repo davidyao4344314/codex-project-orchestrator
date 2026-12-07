@@ -1,5 +1,7 @@
 """Explicit terminal feature delivery using existing execution and publication gates."""
 
+import json
+import shlex
 import time
 from pathlib import Path
 
@@ -190,18 +192,27 @@ def deliver_feature(
     feature_tests(state, path, stage, schedule)
     from codex_orchestrator import testbridge_adapter
 
-    independent = testbridge_adapter.run_stage(path, stage_id)
-    if independent is not None:
-        import json
-
-        typer.echo("Independent TestBridge report:")
-        typer.echo(json.dumps(testbridge_adapter.summary(independent), indent=2))
-        policy = testbridge_adapter.current(state, path, stage_id)
-        if policy.mode == "required" and independent.status != "passed":
-            typer.echo(
-                "Required independent checks failed. Record scoped feedback before retrying."
-            )
-            return
+    policy = testbridge_adapter.current(state, path, stage_id)
+    if policy is not None:
+        independent = testbridge_adapter.current_report(state, path, stage_id, policy)
+        if independent is not None:
+            typer.echo("Independent TestBridge report:")
+            typer.echo(json.dumps(testbridge_adapter.summary(independent), indent=2))
+        if policy.mode == "required":
+            if independent is None:
+                typer.echo(
+                    "Run independent checks for the current candidate, then resume delivery:"
+                )
+                typer.echo(
+                    f"orchestrator cycle testbridge {shlex.quote(str(source))} "
+                    f"--stage {shlex.quote(stage_id)} --run"
+                )
+                return
+            if independent.status != "passed":
+                typer.echo(
+                    "Required independent checks failed. Record scoped feedback before retrying."
+                )
+                return
     if schedule.status != "accepted":
         note = typer.prompt("Enter combined test evidence, or :improve / :save")
         if note == ":save":

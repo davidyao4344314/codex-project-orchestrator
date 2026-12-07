@@ -61,6 +61,19 @@ def test_legacy_commit_check_uses_working_tree_without_changing_approved_task(co
     assert task.automated_checks == ["Run pytest on the tested candidate SHA."]
 
 
+def test_legacy_testbridge_check_preserves_the_worker_check_id(context_design):
+    state, path = context_design
+    task = state.revisions[-1].design.tasks[0]
+    task.automated_checks = ["Run the counter regression through TestBridge."]
+    package = build_context(state, task, path)
+    prompt, _, _ = compact_worker_prompt(worker_spec(package), package, [])
+    assert "The operator runs TestBridge separately" in prompt
+    assert "run its underlying project check directly" in prompt
+    assert payload(prompt)["worker_spec"]["checks"] == [
+        {"id": "C1", "description": "Run the counter regression through TestBridge."}
+    ]
+
+
 def test_exact_goal_dedup_preserves_requirement_and_snapshot(context_design):
     state, path = context_design
     task = state.revisions[-1].design.tasks[0]
