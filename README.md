@@ -108,6 +108,9 @@ accidental socket connections (this is not a security sandbox). It checks seven
 shared acceptance criteria, including filtering, explicit missing fields, description
 requirements and source outages. It reports the test-file hash and observed counts;
 it does not certify live availability, deployment, or overall maintainability.
+Add `--diagnose` to include a standalone TestBridge report of those observations;
+no worker or AI account is needed. This is a fixture-based comparison, not the
+required delivery gate or a full repository snapshot receipt.
 
 ## What the orchestrator can do today
 

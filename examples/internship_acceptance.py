@@ -138,11 +138,50 @@ def check_suite(module, source, adapter):
     return unittest.defaultTestLoader.loadTestsFromTestCase(Acceptance)
 
 
+def diagnostic_report(result, expected, candidate):
+    """Send observed acceptance results to standalone TestBridge, never to a worker."""
+    from testbridge.contracts import CheckResult, Observations
+    from testbridge.diagnose import diagnose
+
+    def check_id(test):
+        return "internship." + test.id().rsplit(".", 1)[-1].removeprefix("test_")
+
+    observed = {}
+    for outcome, records in (
+        ("failed", result.failures),
+        ("error", result.errors),
+        ("skipped", result.skipped),
+    ):
+        for test, _ in records:
+            observed[check_id(test)] = outcome
+    # All suite tests contain ordinary assertions; there are no expected failures.
+    checks = [CheckResult(id=name, outcome=observed.get(name, "passed")) for name in expected]
+    if result.testsRun != len(expected):
+        raise ValueError("Incomplete acceptance execution; do not infer unobserved outcomes.")
+    digest = hashlib.sha256()
+    for name in ("app.py", "source.py", "style.css", "templates/index.html"):
+        file = candidate / name
+        if file.is_file():
+            digest.update(name.encode() + b"\0" + hashlib.sha256(file.read_bytes()).digest())
+    return diagnose(
+        Observations(
+            source="execution",
+            run_id="internship-acceptance",
+            snapshot_digest="selected-files:" + digest.hexdigest(),
+            expected_check_ids=expected,
+            checks=checks,
+        )
+    ).model_dump(mode="json")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--adapter", choices=("direct", "v2"), required=True)
     parser.add_argument("--json", action="store_true", help="Print observed counts and suite hash")
+    parser.add_argument(
+        "--diagnose", action="store_true", help="Include standalone TestBridge diagnostics in JSON"
+    )
     args = parser.parse_args()
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(args.candidate.resolve()))
@@ -151,8 +190,17 @@ def main():
         import app
         import source
 
-        result = unittest.TextTestRunner(verbosity=2).run(check_suite(app, source, args.adapter))
-    if args.json:
+        suite = check_suite(app, source, args.adapter)
+        expected = [
+            "internship." + test.id().rsplit(".", 1)[-1].removeprefix("test_") for test in suite
+        ]
+        result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if args.json or args.diagnose:
+        diagnostics = (
+            {"testbridge": diagnostic_report(result, expected, args.candidate)}
+            if args.diagnose
+            else {}
+        )
         print(
             json.dumps(
                 {
@@ -165,6 +213,7 @@ def main():
                     "errors": len(result.errors),
                     "skipped": len(result.skipped),
                     "failed_checks": [test.id().rsplit(".", 1)[-1] for test, _ in result.failures],
+                    **diagnostics,
                 },
                 indent=2,
             )
