@@ -27,3 +27,13 @@ The original V2 run remains blocked at delivery. The compact planning change has
 regression coverage for a multiline requirement referenced by its original ID; its
 effect on live architecture escalation is not yet measured. A new end-to-end run
 and its actual model usage and approval evidence are still needed.
+
+### Explicit-outcome recheck
+
+After adding explicit per-test callbacks to the standalone runner, both candidates were
+retested without any model calls. The suite hash is now
+`2655ddf1ecd45f8a07571bb348a3bdaafb4c7244427a8cb331a2a080dee8e457`;
+the seven checks and fixture inputs remain the same. All outcomes were observed:
+regular Codex 7 passed, 0 failed, 0 unobserved; V2 6 passed, 1 failed, 0 unobserved.
+The same description extraction failure remains. These observations do not establish
+new token savings or constitute a fresh development run.
