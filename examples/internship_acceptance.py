@@ -138,26 +138,44 @@ def check_suite(module, source, adapter):
     return unittest.defaultTestLoader.loadTestsFromTestCase(Acceptance)
 
 
+def check_id(test):
+    return "internship." + test.id().rsplit(".", 1)[-1].removeprefix("test_")
+
+
+class ObservedResult(unittest.TextTestResult):
+    """Track explicit outcomes, including interrupted or skipped checks."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.outcomes = {}
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.outcomes[check_id(test)] = "passed"
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self.outcomes[check_id(test)] = "failed"
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self.outcomes[check_id(test)] = "error"
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason)
+        self.outcomes[check_id(test)] = "skipped"
+
+
 def diagnostic_report(result, expected, candidate):
     """Send observed acceptance results to standalone TestBridge, never to a worker."""
     from testbridge.contracts import CheckResult, Observations
     from testbridge.diagnose import diagnose
 
-    def check_id(test):
-        return "internship." + test.id().rsplit(".", 1)[-1].removeprefix("test_")
-
-    observed = {}
-    for outcome, records in (
-        ("failed", result.failures),
-        ("error", result.errors),
-        ("skipped", result.skipped),
-    ):
-        for test, _ in records:
-            observed[check_id(test)] = outcome
-    # All suite tests contain ordinary assertions; there are no expected failures.
-    checks = [CheckResult(id=name, outcome=observed.get(name, "passed")) for name in expected]
-    if result.testsRun != len(expected):
-        raise ValueError("Incomplete acceptance execution; do not infer unobserved outcomes.")
+    checks = [
+        CheckResult(id=name, outcome=result.outcomes[name])
+        for name in expected
+        if name in result.outcomes
+    ]
     digest = hashlib.sha256()
     for name in ("app.py", "source.py", "style.css", "templates/index.html"):
         file = candidate / name
@@ -194,7 +212,7 @@ def main():
         expected = [
             "internship." + test.id().rsplit(".", 1)[-1].removeprefix("test_") for test in suite
         ]
-        result = unittest.TextTestRunner(verbosity=2).run(suite)
+        result = unittest.TextTestRunner(verbosity=2, resultclass=ObservedResult).run(suite)
     if args.json or args.diagnose:
         diagnostics = (
             {"testbridge": diagnostic_report(result, expected, args.candidate)}
@@ -205,20 +223,18 @@ def main():
             json.dumps(
                 {
                     "suite_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                    "passed": result.testsRun
-                    - len(result.failures)
-                    - len(result.errors)
-                    - len(result.skipped),
+                    "passed": sum(value == "passed" for value in result.outcomes.values()),
                     "failed": len(result.failures),
                     "errors": len(result.errors),
                     "skipped": len(result.skipped),
+                    "unobserved": len(set(expected) - result.outcomes.keys()),
                     "failed_checks": [test.id().rsplit(".", 1)[-1] for test, _ in result.failures],
                     **diagnostics,
                 },
                 indent=2,
             )
         )
-    return 0 if result.wasSuccessful() else 1
+    return 0 if result.wasSuccessful() and set(expected) == result.outcomes.keys() else 1
 
 
 if __name__ == "__main__":
